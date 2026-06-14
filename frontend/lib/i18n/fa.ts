@@ -1,0 +1,108 @@
+const fa = {
+  common: {
+    all: "همه",
+    search: "جستجو",
+    refresh: "به‌روزرسانی",
+    autoRefresh: "به‌روزرسانی خودکار",
+    loading: "در حال بارگذاری...",
+    noResults: "نتیجه‌ای یافت نشد",
+    error: "خطا",
+    save: "ذخیره",
+    cancel: "لغو",
+    edit: "ویرایش",
+    delete: "حذف",
+    confirm: "تأیید",
+    back: "بازگشت",
+    next: "بعدی",
+    close: "بستن",
+  },
+  nav: {
+    dashboard: "داشبورد",
+    timeline: "جدول زمانی",
+    analytics: "تحلیل",
+    projects: "پروژه‌ها",
+    health: "سلامت",
+  },
+  timeline: {
+    title: "جدول زمانی",
+    project: "پروژه",
+    allProjects: "همه پروژه‌ها",
+    platform: "شبکه اجتماعی",
+    allPlatforms: "همه پلتفرم‌ها",
+    from: "از",
+    to: "تا",
+    keyword: "کلمه کلیدی",
+    keywordPlaceholder: "جستجوی کلمات کلیدی...",
+    keywordFromProject: "کلمه کلیدی از {project}...",
+    activeFilters: "فیلترهای فعال",
+    noPosts: "پستی یافت نشد",
+    adjustFilters: "فیلترها را تغییر دهید",
+    scrollForMore: "برای موارد بیشتر اسکرول کنید",
+    showingAll: "در حال نمایش همه {total} پست",
+    showMore: "نمایش بیشتر",
+    showLess: "نمایش کمتر",
+    likes: "لایک",
+    shares: "اشتراک‌گذاری",
+    comments: "نظرات",
+  },
+  date: {
+    today: "امروز",
+    year: "سال",
+    month: "ماه",
+    day: "روز",
+  },
+  filters: {
+    fromLabel: "از {date}",
+    toLabel: "تا {date}",
+  },
+  project: {
+    title: "پروژه‌ها",
+    newProject: "پروژه جدید",
+    projectName: "نام پروژه",
+    keywords: "کلمات کلیدی",
+    platforms: "پلتفرم‌ها",
+    noKeywords: "کلمه کلیدی وارد نشده",
+    addKeyword: "افزودن کلمه کلیدی",
+    fetchNow: "دریافت اکنون",
+    fetchLast7Days: "دریافت ۷ روز اخیر",
+    settings: "تنظیمات",
+    dataCollection: "جمع‌آوری داده",
+    checkInterval: "فاصله بررسی",
+    minutes: "دقیقه",
+    posts24h: "پست ۲۴ ساعت",
+    posts7d: "پست ۷ روز",
+    status: "وضعیت",
+    healthy: "سالم",
+    degraded: "مشکل دار",
+    errors: "خطاها",
+    saving: "در حال ذخیره...",
+    creating: "در حال ایجاد...",
+    summary: "خلاصه",
+  },
+  health: {
+    title: "سلامت سرویس",
+    serviceStatus: "وضعیت سرویس",
+    operational: "عملیاتی",
+    degraded: "مشکل دار",
+    platforms: "پلتفرم‌ها",
+    database: "پایگاه داده",
+    connected: "متصل",
+    disconnected: "قطع",
+    lastRun: "آخرین اجرا",
+    posts: "پست‌ها",
+    running: "در حال اجرا",
+    noActivity: "فعالیتی در ۷ روز اخیر ثبت نشده",
+    refresh: "به‌روزرسانی",
+  },
+} as const;
+
+export default fa;
+export interface FaDict {
+  common: Record<string, string>;
+  nav: Record<string, string>;
+  timeline: Record<string, string>;
+  date: Record<string, string>;
+  filters: Record<string, string>;
+  project: Record<string, string>;
+  health: Record<string, string>;
+}

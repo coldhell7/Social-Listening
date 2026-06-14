@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.env
+*.db
+node_modules/
+.next/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.log
+prometheus/data/
+grafana/data/

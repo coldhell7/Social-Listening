@@ -1,0 +1,65 @@
+[project]
+name = "social-listening"
+version = "0.1.0"
+description = "Open Source Social Listening Platform"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "sqlalchemy[asyncio]>=2.0.0",
+    "asyncpg>=0.30.0",
+    "redis[hiredis]>=5.1.0",
+    "arq>=0.26.0",
+    "telethon>=1.37.0",
+    "twscrape>=0.5.0",
+    "instaloader>=4.13.0",
+    "playwright>=1.47.0",
+    "python-telegram-bot>=21.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.5.0",
+    "structlog>=24.0.0",
+    "httpx>=0.24.0",
+    "orjson>=3.10.0",
+    "prometheus-client>=0.21.0",
+    "cryptography>=43.0.0",
+    "python-multipart>=0.0.12",
+    "bcrypt>=4.2.0",
+    "pyjwt>=2.9.0",
+    "alembic>=1.13.0",
+]
+
+[tool.setuptools]
+packages = [
+    "backend", "backend.api", "backend.core", "backend.core.keyword",
+    "backend.core.models", "backend.core.pipeline", "backend.database",
+    "backend.services", "backend.workers",
+    "collectors", "collectors.telegram", "collectors.twitter",
+    "collectors.instagram", "collectors.linkedin",
+    "bot", "shared", "tests",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=5.0.0",
+    "ruff>=0.6.0",
+    "mypy>=1.11.0",
+    "pre-commit>=3.8.0",
+    "faker>=28.4.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
