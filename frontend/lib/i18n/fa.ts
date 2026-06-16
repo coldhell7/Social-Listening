@@ -22,6 +22,7 @@ const fa = {
     analytics: "تحلیل",
     projects: "پروژه‌ها",
     health: "سلامت",
+    settings: "تنظیمات",
   },
   timeline: {
     title: "جدول زمانی",
@@ -94,6 +95,27 @@ const fa = {
     noActivity: "فعالیتی در ۷ روز اخیر ثبت نشده",
     refresh: "به‌روزرسانی",
   },
+  settings: {
+    title: "تنظیمات",
+    connectionGuide: "راهنمای اتصال به شبکه‌های اجتماعی",
+    demoData: "نمایش داده‌های نمونه",
+    demoDataDesc: "داده‌های نمونه را در داشبورد نمایش بده",
+    telegram: "تلگرام",
+    telegramDesc: "مقادیر TELEGRAM_API_ID و TELEGRAM_API_HASH را در فایل .env تنظیم کنید",
+    twitter: "توییتر",
+    twitterDesc: "مقادیر TWITTER_USERNAME و TWITTER_PASSWORD را در فایل .env تنظیم کنید",
+    instagram: "اینستاگرام",
+    instagramDesc: "مقادیر INSTAGRAM_USERNAME و INSTAGRAM_PASSWORD را در فایل .env تنظیم کنید",
+    linkedin: "لینکدین",
+    linkedinDesc: "مقادیر LINKEDIN_USERNAME و LINKEDIN_PASSWORD را در فایل .env تنظیم کنید",
+    envNote: "پس از تنظیم مقادیر، سرویس‌ها را ری‌استارت کنید",
+    apiCredentials: "اعتبارنامه API",
+    status: "وضعیت",
+    configured: "تنظیم شده",
+    notConfigured: "تنظیم نشده",
+    lastUpdated: "آخرین به‌روزرسانی",
+    saving: "در حال ذخیره...",
+  },
 } as const;
 
 export default fa;
@@ -105,4 +127,5 @@ export interface FaDict {
   filters: Record<string, string>;
   project: Record<string, string>;
   health: Record<string, string>;
+  settings: Record<string, string>;
 }

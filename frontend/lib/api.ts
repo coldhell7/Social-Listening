@@ -1,6 +1,6 @@
 import type { Post, AnalyticsSummary, CollectorStatus, PaginatedResponse, PostFilters, DailyStat, Project } from "./types";
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/soul/api/v1";
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const url = `${BASE_URL}${path}`;
@@ -57,4 +57,15 @@ export function fetchPlatformHealth(days = 7): Promise<{ platforms: CollectorSta
 
 export function fetchProjects(): Promise<Project[]> {
   return request<Project[]>("/projects");
+}
+
+export function fetchSettings(): Promise<{ key: string; value: string }[]> {
+  return request<{ key: string; value: string }[]>("/settings");
+}
+
+export function updateSetting(key: string, value: string): Promise<{ key: string; value: string }> {
+  return request<{ key: string; value: string }>(`/settings/${key}`, {
+    method: "PUT",
+    body: JSON.stringify({ value }),
+  });
 }

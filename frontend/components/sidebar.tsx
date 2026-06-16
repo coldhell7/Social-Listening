@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MessageSquare, BarChart3, Activity, LayoutDashboard, HeartPulse, Languages } from "lucide-react";
+import { MessageSquare, BarChart3, Activity, LayoutDashboard, HeartPulse, Settings, Languages } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/context";
 
@@ -16,6 +16,7 @@ export function Sidebar() {
     { href: "/analytics", label: t.nav.analytics, icon: BarChart3 },
     { href: "/sources", label: t.nav.projects, icon: Activity },
     { href: "/health", label: t.nav.health, icon: HeartPulse },
+    { href: "/settings", label: t.nav.settings, icon: Settings },
   ];
 
   return (

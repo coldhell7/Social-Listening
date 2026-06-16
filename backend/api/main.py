@@ -14,6 +14,7 @@ from backend.database.session import close_db, init_db
 from shared.config import settings
 
 from .routes import analytics_router, collectors_router, discover_router, health_router, posts_router, projects_router, sources_router
+from .settings import settings_router
 
 logger = structlog.get_logger(__name__)
 
@@ -76,3 +77,4 @@ app.include_router(health_router, prefix="/api/v1")
 app.include_router(sources_router, prefix="/api/v1")
 app.include_router(projects_router, prefix="/api/v1")
 app.include_router(discover_router, prefix="/api/v1")
+app.include_router(settings_router, prefix="/api/v1")

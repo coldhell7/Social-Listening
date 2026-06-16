@@ -8,6 +8,8 @@ from sqlalchemy import Select, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from sqlalchemy import Select, Boolean
+
 from shared.schemas import PostFilter
 
 from ..core.models.collector import CollectorStatus
@@ -68,10 +70,15 @@ class PostRepository:
     async def list_posts(
         self,
         filters: PostFilter | None = None,
+        show_sample: bool = True,
     ) -> tuple[list[SocialPost], int]:
         base_query = select(SocialPost)
 
         count_query = select(func.count(SocialPost.id))
+
+        if not show_sample:
+            base_query = base_query.where(SocialPost.is_sample == False)
+            count_query = count_query.where(SocialPost.is_sample == False)
 
         if filters:
             base_query, count_query = self._apply_filters(filters, base_query, count_query)
@@ -130,12 +137,15 @@ class PostRepository:
     async def get_analytics_summary(
         self,
         days: int = 30,
+        show_sample: bool = True,
     ) -> dict:
         cutoff = datetime.utcnow() - timedelta(days=days)
 
+        sample_filter = [] if show_sample else [SocialPost.is_sample == False]  # noqa: SIM300
+
         total_stmt = await self.session.execute(
             select(func.count(SocialPost.id)).where(
-                SocialPost.published_at >= cutoff
+                SocialPost.published_at >= cutoff, *sample_filter
             )
         )
         total_posts = total_stmt.scalar_one()
@@ -145,7 +155,7 @@ class PostRepository:
                 func.date_trunc("day", SocialPost.published_at).label("day"),
                 func.count(SocialPost.id).label("count"),
             )
-            .where(SocialPost.published_at >= cutoff)
+            .where(SocialPost.published_at >= cutoff, *sample_filter)
             .group_by(text("day"))
             .order_by(text("day"))
         )
@@ -156,7 +166,7 @@ class PostRepository:
                 func.date_trunc("week", SocialPost.published_at).label("week"),
                 func.count(SocialPost.id).label("count"),
             )
-            .where(SocialPost.published_at >= cutoff)
+            .where(SocialPost.published_at >= cutoff, *sample_filter)
             .group_by(text("week"))
             .order_by(text("week"))
         )
@@ -170,6 +180,7 @@ class PostRepository:
             .where(
                 SocialPost.published_at >= cutoff,
                 SocialPost.keyword_matched.isnot(None),
+                *sample_filter,
             )
             .group_by(SocialPost.keyword_matched)
             .order_by(text("count DESC"))
@@ -187,6 +198,7 @@ class PostRepository:
             )
             .where(
                 SocialPost.published_at >= cutoff,
+                *sample_filter,
             )
             .group_by(SocialPost.author)
             .order_by(text("count DESC"))
@@ -202,6 +214,7 @@ class PostRepository:
             select(func.count(SocialPost.id)).where(
                 SocialPost.published_at >= prev_cutoff,
                 SocialPost.published_at < cutoff,
+                *sample_filter,
             )
         )
         prev_count = prev_stmt.scalar_one()
@@ -223,6 +236,7 @@ class PostRepository:
         self,
         project: Project,
         days: int = 1,
+        show_sample: bool = True,
     ) -> dict:
         platforms = project.platforms or []
         keywords = project.keywords or []
@@ -263,13 +277,14 @@ class PostRepository:
         }
 
 
-    async def get_platform_trends(self, days: int = 7) -> list[dict]:
+    async def get_platform_trends(self, days: int = 7, show_sample: bool = True) -> list[dict]:
         cutoff = datetime.utcnow() - timedelta(days=days)
+        sample_condition = [] if show_sample else [SocialPost.is_sample == False]  # noqa: SIM300
         stmt = select(
             SocialPost.platform,
             func.date_trunc("day", SocialPost.published_at).label("day"),
             func.count(SocialPost.id).label("count"),
-        ).where(SocialPost.published_at >= cutoff)
+        ).where(SocialPost.published_at >= cutoff, *sample_condition)
         stmt = stmt.group_by(SocialPost.platform, text("day")).order_by(text("day"))
         result = await self.session.execute(stmt)
         rows = result.all()

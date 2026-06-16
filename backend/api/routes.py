@@ -81,6 +81,7 @@ async def list_posts(
     date_to: datetime | None = Query(None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
+    show_sample: bool = Query(default=True),
     session: AsyncSession = Depends(get_session),
 ) -> PaginatedResponse:
     repo = PostRepository(session)
@@ -92,7 +93,7 @@ async def list_posts(
         page=page,
         page_size=page_size,
     )
-    posts, total = await repo.list_posts(filters)
+    posts, total = await repo.list_posts(filters, show_sample=show_sample)
     serialized = [_serialize_post(p) for p in posts]
     return PaginatedResponse.from_query(
         items=serialized,
@@ -119,10 +120,11 @@ async def get_post(
 @analytics_router.get("/summary")
 async def analytics_summary(
     days: int = Query(default=30, ge=1, le=365),
+    show_sample: bool = Query(default=True),
     session: AsyncSession = Depends(get_session),
 ) -> AnalyticsSummary:
     repo = PostRepository(session)
-    raw = await repo.get_analytics_summary(days=days)
+    raw = await repo.get_analytics_summary(days=days, show_sample=show_sample)
     return AnalyticsSummary(**raw)
 
 
@@ -548,12 +550,13 @@ def _derive_health(reachable: bool, has_credentials: bool, db_health: str) -> st
 @health_router.get("/platforms")
 async def platform_health(
     days: int = Query(default=7, ge=1, le=90),
+    show_sample: bool = Query(default=True),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     collector_repo = CollectorRepository(session)
     statuses = await collector_repo.list_statuses()
     post_repo = PostRepository(session)
-    trends = await post_repo.get_platform_trends(days=days)
+    trends = await post_repo.get_platform_trends(days=days, show_sample=show_sample)
 
     connectivity_results = {}
     checks = await asyncio.gather(

@@ -7,6 +7,9 @@ RUN pip install --no-cache-dir wheel
 COPY pyproject.toml .
 COPY backend/ backend/
 COPY shared/ shared/
+COPY collectors/ collectors/
+COPY bot/ bot/
+COPY tests/ tests/
 
 RUN pip wheel --no-cache-dir --wheel-dir /wheels .[dev]
 

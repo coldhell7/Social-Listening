@@ -51,6 +51,7 @@ class SocialPost(Base):
         String(64), index=True, nullable=True, default=None
     )
     raw_data: Mapped[dict] = mapped_column(JSONB, nullable=True, default=None)
+    is_sample: Mapped[bool] = mapped_column(nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -58,4 +59,5 @@ class SocialPost(Base):
     __table_args__ = (
         Index("ix_social_posts_platform_published", "platform", "published_at"),
         Index("ix_social_posts_keyword_published", "keyword_matched", "published_at"),
+        Index("ix_social_posts_is_sample", "is_sample"),
     )

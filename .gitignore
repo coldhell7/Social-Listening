@@ -13,3 +13,4 @@ dist/
 *.log
 prometheus/data/
 grafana/data/
+.DS_Store
