@@ -193,10 +193,11 @@ async def restart_collector(
 
 @sources_router.get("")
 async def list_sources(
+    show_sample: bool = Query(default=True),
     session: AsyncSession = Depends(get_session),
 ) -> list[MonitoredSourceResponse]:
     repo = SourceRepository(session)
-    sources = await repo.list_all()
+    sources = await repo.list_all(show_sample=show_sample)
     return [
         MonitoredSourceResponse(
             id=str(s.id),
@@ -270,10 +271,11 @@ async def delete_source(
 
 @projects_router.get("")
 async def list_projects(
+    show_sample: bool = Query(default=True),
     session: AsyncSession = Depends(get_session),
 ) -> list[ProjectResponse]:
     repo = ProjectRepository(session)
-    projects = await repo.list_all()
+    projects = await repo.list_all(show_sample=show_sample)
     return [
         ProjectResponse(
             id=str(p.id),
@@ -599,6 +601,19 @@ def _platform_has_credentials(platform: str) -> bool:
     if platform == "linkedin":
         return bool(os.getenv("LINKEDIN_USERNAME") and os.getenv("LINKEDIN_PASSWORD"))
     return False
+
+
+async def _platform_has_db_credentials(platform: str, session: AsyncSession) -> bool:
+    from backend.api.credentials import PLATFORM_FIELDS, _get_credential
+
+    fields = PLATFORM_FIELDS.get(platform, [])
+    if not fields:
+        return False
+    for field in fields:
+        val = await _get_credential(session, field)
+        if not val:
+            return False
+    return True
 
 
 @health_router.get("/connectivity")

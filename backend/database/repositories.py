@@ -372,8 +372,10 @@ class SourceRepository:
         await self.session.refresh(source)
         return source
 
-    async def list_all(self) -> list[MonitoredSource]:
+    async def list_all(self, show_sample: bool = True) -> list[MonitoredSource]:
         stmt = select(MonitoredSource).order_by(MonitoredSource.created_at.desc())
+        if not show_sample:
+            stmt = stmt.where(MonitoredSource.is_sample == False)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
@@ -412,8 +414,10 @@ class ProjectRepository:
         await self.session.refresh(project)
         return project
 
-    async def list_all(self) -> list[Project]:
+    async def list_all(self, show_sample: bool = True) -> list[Project]:
         stmt = select(Project).order_by(Project.created_at.desc())
+        if not show_sample:
+            stmt = stmt.where(Project.is_sample == False)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 

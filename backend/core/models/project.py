@@ -18,6 +18,7 @@ class Project(Base):
     platforms = Column(JSON, nullable=False, default=list)
     is_active = Column(Boolean, default=True, nullable=False)
     show_on_dashboard = Column(Boolean, default=True, nullable=False)
+    is_sample = Column(Boolean, default=False, nullable=False)
     check_interval_minutes = Column(Integer, default=60, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
