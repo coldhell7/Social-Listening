@@ -20,6 +20,7 @@ import {
   Trash2,
   Globe,
   Shield,
+  Link,
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -67,6 +68,13 @@ export default function SettingsPage() {
   const [testingConn, setTestingConn] = useState(false);
   const [connResult, setConnResult] = useState<{ reachable?: boolean; error?: string } | null>(null);
   const [savingCreds, setSavingCreds] = useState(false);
+
+  const [proxyUrl, setProxyUrl] = useState("");
+  const [parsedProxy, setParsedProxy] = useState<any>(null);
+  const [parsingUrl, setParsingUrl] = useState(false);
+  const [quickAddName, setQuickAddName] = useState("");
+  const [connSteps, setConnSteps] = useState<any[]>([]);
+  const [connStepStatus, setConnStepStatus] = useState<"idle" | "connecting" | "done" | "failed">("idle");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -177,6 +185,64 @@ export default function SettingsPage() {
       await fetch(`${BASE}/proxies/${id}/activate`, { method: "POST" });
       load();
     } catch {}
+  };
+
+  const handleParseUrl = async () => {
+    if (!proxyUrl.trim()) return;
+    setParsingUrl(true);
+    setParsedProxy(null);
+    setConnSteps([]);
+    setConnStepStatus("idle");
+    try {
+      const res = await fetch(`${BASE}/proxies/parse-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: proxyUrl.trim() }),
+      });
+      const data = await res.json();
+      setParsedProxy(data);
+      setQuickAddName(data.name || data.protocol.toUpperCase() + " @ " + data.address);
+    } catch {}
+    setParsingUrl(false);
+  };
+
+  const animateSteps = (steps: any[], done: () => void) => {
+    setConnSteps([]);
+    steps.forEach((step: any, i: number) => {
+      setTimeout(() => {
+        setConnSteps(prev => [...prev, step]);
+        if (i === steps.length - 1) setTimeout(done, 600);
+      }, 400 * (i + 1));
+    });
+  };
+
+  const handleQuickAdd = async () => {
+    if (!parsedProxy) return;
+    setConnStepStatus("connecting");
+    setConnSteps([]);
+    try {
+      const createRes = await fetch(`${BASE}/proxies`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...parsedProxy, name: quickAddName }),
+      });
+      const created = await createRes.json();
+      const testRes = await fetch(`${BASE}/proxies/${created.id}/test-detail`, { method: "POST" });
+      const testData = await testRes.json();
+      if (testData.steps && testData.steps.length > 0) {
+        animateSteps(testData.steps, () => {
+          setConnStepStatus(testData.reachable ? "done" : "failed");
+          if (testData.reachable) {
+            setTimeout(() => { setParsedProxy(null); setProxyUrl(""); load(); }, 1200);
+          }
+        });
+      } else {
+        setConnStepStatus(testData.reachable ? "done" : "failed");
+        if (testData.reachable) { setParsedProxy(null); setProxyUrl(""); load(); }
+      }
+    } catch {
+      setConnStepStatus("failed");
+    }
   };
 
   const dir = locale === "fa" ? "rtl" : "ltr";
@@ -326,6 +392,103 @@ export default function SettingsPage() {
         </h2>
         <Card className="shadow-sm">
           <CardContent className="px-4 py-4 space-y-3">
+            {/* Quick Add by URL */}
+            <div className="rounded-lg border border-dashed border-primary/30 bg-primary/5 p-3 space-y-3">
+              <p className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                <Link className="h-3 w-3" />
+                {locale === "fa" ? "افزودن سریع با لینک" : "Quick Add by URL"}
+              </p>
+              <div className="flex gap-2">
+                <input
+                  value={proxyUrl}
+                  onChange={e => setProxyUrl(e.target.value)}
+                  onKeyDown={e => e.key === "Enter" && handleParseUrl()}
+                  className="h-9 flex-1 rounded-lg border border-input bg-background px-3 py-1 text-sm font-mono"
+                  placeholder="vless://... or trojan://..."
+                />
+                <button
+                  onClick={handleParseUrl}
+                  disabled={parsingUrl || !proxyUrl.trim()}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-all shadow-sm disabled:opacity-50"
+                >
+                  {parsingUrl ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                  {locale === "fa" ? "تشخیص" : "Parse"}
+                </button>
+              </div>
+
+              {parsedProxy && (
+                <div className="space-y-3">
+                  <div className="rounded-lg border bg-background p-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+                    <div><span className="text-muted-foreground text-xs">{locale === "fa" ? "پروتکل" : "Protocol"}:</span> <span className="font-mono font-semibold">{parsedProxy.protocol.toUpperCase()}</span></div>
+                    <div><span className="text-muted-foreground text-xs">{locale === "fa" ? "شبکه" : "Network"}:</span> <span className="font-mono">{parsedProxy.network}</span></div>
+                    <div className="col-span-2"><span className="text-muted-foreground text-xs">{locale === "fa" ? "آدرس" : "Host"}:</span> <span className="font-mono">{parsedProxy.address}:{parsedProxy.port}</span></div>
+                    {parsedProxy.uuid && <div className="col-span-2 truncate"><span className="text-muted-foreground text-xs">UUID:</span> <span className="font-mono text-xs">{parsedProxy.uuid}</span></div>}
+                    {parsedProxy.password && <div className="col-span-2"><span className="text-muted-foreground text-xs">{locale === "fa" ? "رمز" : "Password"}:</span> <span className="font-mono text-xs">••••••••</span></div>}
+                  </div>
+                  <input
+                    value={quickAddName}
+                    onChange={e => setQuickAddName(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
+                    placeholder={locale === "fa" ? "نام پروکسی" : "Proxy name"}
+                  />
+                  <button
+                    onClick={handleQuickAdd}
+                    disabled={connStepStatus === "connecting"}
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-all shadow-sm disabled:opacity-50 w-full justify-center"
+                  >
+                    {connStepStatus === "connecting" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plug className="h-4 w-4" />}
+                    {locale === "fa" ? "افزودن و اتصال" : "Add & Connect"}
+                  </button>
+
+                  {/* Step Progress */}
+                  {connSteps.length > 0 && (
+                    <div className="rounded-lg border bg-background p-3 space-y-2">
+                      {connSteps.map((step, i) => (
+                        <div key={i} className="flex items-center justify-between text-sm">
+                          <div className="flex items-center gap-2">
+                            {step.status === "success" ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                            ) : step.status === "failed" ? (
+                              <XCircle className="h-4 w-4 text-rose-600" />
+                            ) : (
+                              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                            )}
+                            <span>
+                              {step.step === "dns_resolution"
+                                ? (locale === "fa" ? "تشخیص DNS" : "DNS Resolution")
+                                : step.step === "tcp_connect"
+                                ? (locale === "fa" ? "اتصال TCP" : "TCP Connection")
+                                : step.step}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            {step.detail && <span className="font-mono">{step.detail}</span>}
+                            {step.duration_ms !== undefined && step.duration_ms !== null && (
+                              <span className="tabular-nums">{step.duration_ms}ms</span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                      {connStepStatus === "done" && (
+                        <div className="flex items-center gap-2 text-sm text-emerald-600 pt-1 border-t">
+                          <CheckCircle2 className="h-4 w-4" />
+                          {locale === "fa" ? "✅ اتصال موفق" : "✅ Connection successful"}
+                        </div>
+                      )}
+                      {connStepStatus === "failed" && (
+                        <div className="flex items-center gap-2 text-sm text-rose-600 pt-1 border-t">
+                          <XCircle className="h-4 w-4" />
+                          {locale === "fa" ? "❌ اتصال ناموفق" : "❌ Connection failed"}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <hr className="border-t border-border" />
+
             {loading ? (
               <Skeleton className="h-10 w-full" />
             ) : proxies.length === 0 ? (

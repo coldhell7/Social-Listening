@@ -129,6 +129,16 @@ const fa = {
     proxyDelete: "حذف",
     connectionSuccess: "اتصال موفق",
     connectionFailed: "خطا در اتصال",
+    proxyQuickAdd: "افزودن سریع با لینک",
+    proxyQuickAddPlaceholder: "vless://... یا trojan://...",
+    proxyParse: "تشخیص",
+    proxyParsed: "تنظیمات شناسایی شده",
+    proxyAddConnect: "افزودن و اتصال",
+    proxyStepDNS: "تشخیص DNS",
+    proxyStepTCP: "اتصال TCP",
+    proxyConnecting: "در حال اتصال...",
+    proxyConnected: "متصل شد",
+    proxyFailed: "ناموفق",
   },
 } as const;
 

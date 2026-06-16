@@ -131,6 +131,16 @@ const en: FaDict = {
     proxyDelete: "Delete",
     connectionSuccess: "Connection successful",
     connectionFailed: "Connection failed",
+    proxyQuickAdd: "Quick Add by URL",
+    proxyQuickAddPlaceholder: "vless://... or trojan://...",
+    proxyParse: "Parse",
+    proxyParsed: "Detected Config",
+    proxyAddConnect: "Add & Connect",
+    proxyStepDNS: "DNS Resolution",
+    proxyStepTCP: "TCP Connection",
+    proxyConnecting: "Connecting...",
+    proxyConnected: "Connected",
+    proxyFailed: "Failed",
   },
 };
 
