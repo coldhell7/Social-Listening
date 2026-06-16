@@ -44,6 +44,7 @@ interface ProxyItem {
   port: number;
   uuid: string | null;
   password: string | null;
+  username: string | null;
   encryption: string | null;
   flow: string | null;
   network: string | null;
@@ -204,6 +205,36 @@ export default function SettingsPage() {
       setQuickAddName(data.name || data.protocol.toUpperCase() + " @ " + data.address);
     } catch {}
     setParsingUrl(false);
+  };
+
+  const handleAddressChange = async (value: string) => {
+    if (value.includes("://")) {
+      try {
+        const res = await fetch(`${BASE}/proxies/parse-url`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: value.trim() }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setEditingProxy(prev => ({
+            ...prev,
+            protocol: data.protocol,
+            address: data.address,
+            port: data.port,
+            uuid: data.uuid,
+            password: data.password,
+            username: data.username,
+            encryption: data.encryption,
+            flow: data.flow,
+            network: data.network,
+            name: prev?.name || data.name || "",
+          }));
+          return;
+        }
+      } catch {}
+    }
+    setEditingProxy(prev => ({ ...prev, address: value }));
   };
 
   const animateSteps = (steps: any[], done: () => void) => {
@@ -388,7 +419,7 @@ export default function SettingsPage() {
       <div>
         <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
           <Globe className="h-4 w-4" />
-          {locale === "fa" ? "پروکسی" : "Proxy"} (VLESS / Trojan)
+          {locale === "fa" ? "پروکسی" : "Proxy"} (HTTP / SOCKS5 / VLESS / Trojan)
         </h2>
         <Card className="shadow-sm">
           <CardContent className="px-4 py-4 space-y-3">
@@ -404,7 +435,7 @@ export default function SettingsPage() {
                   onChange={e => setProxyUrl(e.target.value)}
                   onKeyDown={e => e.key === "Enter" && handleParseUrl()}
                   className="h-9 flex-1 rounded-lg border border-input bg-background px-3 py-1 text-sm font-mono"
-                  placeholder="vless://... or trojan://..."
+                  placeholder="vless:// or trojan:// or http:// or socks5://..."
                 />
                 <button
                   onClick={handleParseUrl}
@@ -420,9 +451,10 @@ export default function SettingsPage() {
                 <div className="space-y-3">
                   <div className="rounded-lg border bg-background p-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
                     <div><span className="text-muted-foreground text-xs">{locale === "fa" ? "پروتکل" : "Protocol"}:</span> <span className="font-mono font-semibold">{parsedProxy.protocol.toUpperCase()}</span></div>
-                    <div><span className="text-muted-foreground text-xs">{locale === "fa" ? "شبکه" : "Network"}:</span> <span className="font-mono">{parsedProxy.network}</span></div>
+                    {parsedProxy.network && <div><span className="text-muted-foreground text-xs">{locale === "fa" ? "شبکه" : "Network"}:</span> <span className="font-mono">{parsedProxy.network}</span></div>}
                     <div className="col-span-2"><span className="text-muted-foreground text-xs">{locale === "fa" ? "آدرس" : "Host"}:</span> <span className="font-mono">{parsedProxy.address}:{parsedProxy.port}</span></div>
                     {parsedProxy.uuid && <div className="col-span-2 truncate"><span className="text-muted-foreground text-xs">UUID:</span> <span className="font-mono text-xs">{parsedProxy.uuid}</span></div>}
+                    {parsedProxy.username && <div className="col-span-2"><span className="text-muted-foreground text-xs">{locale === "fa" ? "نام کاربری" : "Username"}:</span> <span className="font-mono text-xs">{parsedProxy.username}</span></div>}
                     {parsedProxy.password && <div className="col-span-2"><span className="text-muted-foreground text-xs">{locale === "fa" ? "رمز" : "Password"}:</span> <span className="font-mono text-xs">••••••••</span></div>}
                   </div>
                   <input
@@ -548,26 +580,31 @@ export default function SettingsPage() {
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <select
-                    value={editingProxy?.protocol || "vless"}
+                    value={editingProxy?.protocol || "http"}
                     onChange={e => setEditingProxy(prev => ({ ...prev, protocol: e.target.value }))}
                     className="h-9 rounded-lg border border-input bg-background px-3 py-1 text-sm"
                   >
+                    <option value="http">HTTP</option>
+                    <option value="https">HTTPS</option>
+                    <option value="socks5">SOCKS5</option>
                     <option value="vless">VLESS</option>
                     <option value="trojan">Trojan</option>
                   </select>
-                  <input
-                    value={editingProxy?.network || ""}
-                    onChange={e => setEditingProxy(prev => ({ ...prev, network: e.target.value }))}
-                    className="h-9 rounded-lg border border-input bg-background px-3 py-1 text-sm"
-                    placeholder={locale === "fa" ? "شبکه (ws/tcp/grpc)" : "Network (ws/tcp/grpc)"}
-                  />
+                  {editingProxy?.protocol && !["http", "https", "socks5", "socks5h"].includes(editingProxy.protocol) && (
+                    <input
+                      value={editingProxy?.network || ""}
+                      onChange={e => setEditingProxy(prev => ({ ...prev, network: e.target.value }))}
+                      className="h-9 rounded-lg border border-input bg-background px-3 py-1 text-sm"
+                      placeholder={locale === "fa" ? "شبکه (ws/tcp/grpc)" : "Network (ws/tcp/grpc)"}
+                    />
+                  )}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   <input
                     value={editingProxy?.address || ""}
-                    onChange={e => setEditingProxy(prev => ({ ...prev, address: e.target.value }))}
+                    onChange={e => handleAddressChange(e.target.value)}
                     className="h-9 rounded-lg border border-input bg-background px-3 py-1 text-sm col-span-2"
-                    placeholder={locale === "fa" ? "آدرس" : "Address"}
+                    placeholder="vless:// or trojan:// or http:// or socks5://..."
                   />
                   <input
                     type="number"
@@ -577,6 +614,22 @@ export default function SettingsPage() {
                     placeholder={locale === "fa" ? "پورت" : "Port"}
                   />
                 </div>
+                {(editingProxy?.protocol === "http" || editingProxy?.protocol === "https" || editingProxy?.protocol === "socks5") && (
+                  <>
+                    <input
+                      value={editingProxy?.username || ""}
+                      onChange={e => setEditingProxy(prev => ({ ...prev, username: e.target.value }))}
+                      className="h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
+                      placeholder={locale === "fa" ? "نام کاربری" : "Username"}
+                    />
+                    <input
+                      value={editingProxy?.password || ""}
+                      onChange={e => setEditingProxy(prev => ({ ...prev, password: e.target.value }))}
+                      className="h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
+                      placeholder={locale === "fa" ? "رمز عبور" : "Password"}
+                    />
+                  </>
+                )}
                 {editingProxy?.protocol === "vless" && (
                   <input
                     value={editingProxy?.uuid || ""}
@@ -607,7 +660,7 @@ export default function SettingsPage() {
 
             {!showProxyForm && (
               <button
-                onClick={() => { setShowProxyForm(true); setEditingProxy({ protocol: "vless", network: "tcp" }); }}
+                onClick={() => { setShowProxyForm(true); setEditingProxy({ protocol: "http" }); }}
                 className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
               >
                 <Plus className="h-4 w-4" />
