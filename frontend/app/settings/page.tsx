@@ -9,18 +9,15 @@ import {
   Briefcase,
   CheckCircle2,
   XCircle,
-  Database,
   RefreshCw,
   Eye,
   EyeOff,
   Plug,
-  Unplug,
   Loader2,
   Plus,
   Trash2,
   Globe,
   Shield,
-  Link,
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -60,8 +57,6 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [platformCreds, setPlatformCreds] = useState<Record<string, { configured: boolean; fields: string[] }>>({});
   const [proxies, setProxies] = useState<ProxyItem[]>([]);
-  const [editingProxy, setEditingProxy] = useState<Partial<ProxyItem> | null>(null);
-  const [showProxyForm, setShowProxyForm] = useState(false);
   const [testingProxy, setTestingProxy] = useState<string | null>(null);
   const [proxyTestResult, setProxyTestResult] = useState<Record<string, { reachable: boolean; latency_ms?: number; error?: string }>>({});
   const [dialogPlatform, setDialogPlatform] = useState<string | null>(null);
@@ -70,12 +65,13 @@ export default function SettingsPage() {
   const [connResult, setConnResult] = useState<{ reachable?: boolean; error?: string } | null>(null);
   const [savingCreds, setSavingCreds] = useState(false);
 
-  const [proxyUrl, setProxyUrl] = useState("");
-  const [parsedProxy, setParsedProxy] = useState<any>(null);
-  const [parsingUrl, setParsingUrl] = useState(false);
-  const [quickAddName, setQuickAddName] = useState("");
-  const [connSteps, setConnSteps] = useState<any[]>([]);
-  const [connStepStatus, setConnStepStatus] = useState<"idle" | "connecting" | "done" | "failed">("idle");
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardStep, setWizardStep] = useState(1);
+  const [wizardData, setWizardData] = useState<Partial<ProxyItem>>({ protocol: "http" });
+  const [wizardUrl, setWizardUrl] = useState("");
+  const [wizardParsing, setWizardParsing] = useState(false);
+  const [wizardTestStatus, setWizardTestStatus] = useState<"idle" | "testing" | "success" | "failed">("idle");
+  const [wizardTestSteps, setWizardTestSteps] = useState<any[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -160,16 +156,20 @@ export default function SettingsPage() {
     setTestingProxy(null);
   };
 
-  const saveProxy = async () => {
-    if (!editingProxy?.name || !editingProxy?.address || !editingProxy?.port) return;
+  const handleWizardSave = async () => {
+    if (!wizardData?.name || !wizardData?.address || !wizardData?.port) return;
     try {
       await fetch(`${BASE}/proxies`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(editingProxy),
+        body: JSON.stringify(wizardData),
       });
-      setShowProxyForm(false);
-      setEditingProxy(null);
+      setWizardOpen(false);
+      setWizardStep(1);
+      setWizardData({ protocol: "http" });
+      setWizardUrl("");
+      setWizardTestStatus("idle");
+      setWizardTestSteps([]);
       load();
     } catch {}
   };
@@ -188,26 +188,45 @@ export default function SettingsPage() {
     } catch {}
   };
 
-  const handleParseUrl = async () => {
-    if (!proxyUrl.trim()) return;
-    setParsingUrl(true);
-    setParsedProxy(null);
-    setConnSteps([]);
-    setConnStepStatus("idle");
+  const handleWizardParse = async () => {
+    if (!wizardUrl.trim()) return;
+    setWizardParsing(true);
     try {
       const res = await fetch(`${BASE}/proxies/parse-url`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: proxyUrl.trim() }),
+        body: JSON.stringify({ url: wizardUrl.trim() }),
       });
-      const data = await res.json();
-      setParsedProxy(data);
-      setQuickAddName(data.name || data.protocol.toUpperCase() + " @ " + data.address);
+      if (res.ok) {
+        const data = await res.json();
+        setWizardData(prev => ({
+          ...prev,
+          protocol: data.protocol,
+          address: data.address,
+          port: data.port,
+          uuid: data.uuid,
+          password: data.password,
+          username: data.username,
+          encryption: data.encryption,
+          flow: data.flow,
+          network: data.network,
+          name: data.name || data.protocol.toUpperCase() + " @ " + data.address,
+        }));
+        setWizardStep(2);
+      }
     } catch {}
-    setParsingUrl(false);
+    setWizardParsing(false);
   };
 
-  const handleAddressChange = async (value: string) => {
+  const handleWizardUrlKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") handleWizardParse();
+  };
+
+  const handleWizardField = (field: string, value: any) => {
+    setWizardData(prev => ({ ...prev, [field]: value }));
+  };
+
+  const handleWizardAddressChange = async (value: string) => {
     if (value.includes("://")) {
       try {
         const res = await fetch(`${BASE}/proxies/parse-url`, {
@@ -217,7 +236,7 @@ export default function SettingsPage() {
         });
         if (res.ok) {
           const data = await res.json();
-          setEditingProxy(prev => ({
+          setWizardData(prev => ({
             ...prev,
             protocol: data.protocol,
             address: data.address,
@@ -234,46 +253,59 @@ export default function SettingsPage() {
         }
       } catch {}
     }
-    setEditingProxy(prev => ({ ...prev, address: value }));
+    setWizardData(prev => ({ ...prev, address: value }));
   };
 
-  const animateSteps = (steps: any[], done: () => void) => {
-    setConnSteps([]);
-    steps.forEach((step: any, i: number) => {
-      setTimeout(() => {
-        setConnSteps(prev => [...prev, step]);
-        if (i === steps.length - 1) setTimeout(done, 600);
-      }, 400 * (i + 1));
-    });
-  };
-
-  const handleQuickAdd = async () => {
-    if (!parsedProxy) return;
-    setConnStepStatus("connecting");
-    setConnSteps([]);
+  const handleWizardTest = async () => {
+    setWizardTestStatus("testing");
+    setWizardTestSteps([]);
     try {
       const createRes = await fetch(`${BASE}/proxies`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...parsedProxy, name: quickAddName }),
+        body: JSON.stringify(wizardData),
       });
       const created = await createRes.json();
       const testRes = await fetch(`${BASE}/proxies/${created.id}/test-detail`, { method: "POST" });
       const testData = await testRes.json();
+
       if (testData.steps && testData.steps.length > 0) {
-        animateSteps(testData.steps, () => {
-          setConnStepStatus(testData.reachable ? "done" : "failed");
-          if (testData.reachable) {
-            setTimeout(() => { setParsedProxy(null); setProxyUrl(""); load(); }, 1200);
-          }
+        testData.steps.forEach((step: any, i: number) => {
+          setTimeout(() => {
+            setWizardTestSteps(prev => [...prev, step]);
+          }, 400 * (i + 1));
         });
+        setTimeout(() => {
+          setWizardTestStatus(testData.reachable ? "success" : "failed");
+        }, 400 * testData.steps.length + 600);
       } else {
-        setConnStepStatus(testData.reachable ? "done" : "failed");
-        if (testData.reachable) { setParsedProxy(null); setProxyUrl(""); load(); }
+        setWizardTestStatus(testData.reachable ? "success" : "failed");
+      }
+
+      if (testData.reachable) {
+        setTimeout(() => { setWizardStep(4); }, 400 * (testData.steps?.length || 1) + 1200);
       }
     } catch {
-      setConnStepStatus("failed");
+      setWizardTestStatus("failed");
     }
+  };
+
+  const openWizard = () => {
+    setWizardOpen(true);
+    setWizardStep(1);
+    setWizardData({ protocol: "http" });
+    setWizardUrl("");
+    setWizardTestStatus("idle");
+    setWizardTestSteps([]);
+  };
+
+  const closeWizard = () => {
+    setWizardOpen(false);
+    setWizardStep(1);
+    setWizardData({ protocol: "http" });
+    setWizardUrl("");
+    setWizardTestStatus("idle");
+    setWizardTestSteps([]);
   };
 
   const dir = locale === "fa" ? "rtl" : "ltr";
@@ -423,104 +455,6 @@ export default function SettingsPage() {
         </h2>
         <Card className="shadow-sm">
           <CardContent className="px-4 py-4 space-y-3">
-            {/* Quick Add by URL */}
-            <div className="rounded-lg border border-dashed border-primary/30 bg-primary/5 p-3 space-y-3">
-              <p className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
-                <Link className="h-3 w-3" />
-                {locale === "fa" ? "افزودن سریع با لینک" : "Quick Add by URL"}
-              </p>
-              <div className="flex gap-2">
-                <input
-                  value={proxyUrl}
-                  onChange={e => setProxyUrl(e.target.value)}
-                  onKeyDown={e => e.key === "Enter" && handleParseUrl()}
-                  className="h-9 flex-1 rounded-lg border border-input bg-background px-3 py-1 text-sm font-mono"
-                  placeholder="vless:// or trojan:// or http:// or socks5://..."
-                />
-                <button
-                  onClick={handleParseUrl}
-                  disabled={parsingUrl || !proxyUrl.trim()}
-                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-all shadow-sm disabled:opacity-50"
-                >
-                  {parsingUrl ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-                  {locale === "fa" ? "تشخیص" : "Parse"}
-                </button>
-              </div>
-
-              {parsedProxy && (
-                <div className="space-y-3">
-                  <div className="rounded-lg border bg-background p-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-                    <div><span className="text-muted-foreground text-xs">{locale === "fa" ? "پروتکل" : "Protocol"}:</span> <span className="font-mono font-semibold">{parsedProxy.protocol.toUpperCase()}</span></div>
-                    {parsedProxy.network && <div><span className="text-muted-foreground text-xs">{locale === "fa" ? "شبکه" : "Network"}:</span> <span className="font-mono">{parsedProxy.network}</span></div>}
-                    <div className="col-span-2"><span className="text-muted-foreground text-xs">{locale === "fa" ? "آدرس" : "Host"}:</span> <span className="font-mono">{parsedProxy.address}:{parsedProxy.port}</span></div>
-                    {parsedProxy.uuid && <div className="col-span-2 truncate"><span className="text-muted-foreground text-xs">UUID:</span> <span className="font-mono text-xs">{parsedProxy.uuid}</span></div>}
-                    {parsedProxy.username && <div className="col-span-2"><span className="text-muted-foreground text-xs">{locale === "fa" ? "نام کاربری" : "Username"}:</span> <span className="font-mono text-xs">{parsedProxy.username}</span></div>}
-                    {parsedProxy.password && <div className="col-span-2"><span className="text-muted-foreground text-xs">{locale === "fa" ? "رمز" : "Password"}:</span> <span className="font-mono text-xs">••••••••</span></div>}
-                  </div>
-                  <input
-                    value={quickAddName}
-                    onChange={e => setQuickAddName(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
-                    placeholder={locale === "fa" ? "نام پروکسی" : "Proxy name"}
-                  />
-                  <button
-                    onClick={handleQuickAdd}
-                    disabled={connStepStatus === "connecting"}
-                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-all shadow-sm disabled:opacity-50 w-full justify-center"
-                  >
-                    {connStepStatus === "connecting" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plug className="h-4 w-4" />}
-                    {locale === "fa" ? "افزودن و اتصال" : "Add & Connect"}
-                  </button>
-
-                  {/* Step Progress */}
-                  {connSteps.length > 0 && (
-                    <div className="rounded-lg border bg-background p-3 space-y-2">
-                      {connSteps.map((step, i) => (
-                        <div key={i} className="flex items-center justify-between text-sm">
-                          <div className="flex items-center gap-2">
-                            {step.status === "success" ? (
-                              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                            ) : step.status === "failed" ? (
-                              <XCircle className="h-4 w-4 text-rose-600" />
-                            ) : (
-                              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                            )}
-                            <span>
-                              {step.step === "dns_resolution"
-                                ? (locale === "fa" ? "تشخیص DNS" : "DNS Resolution")
-                                : step.step === "tcp_connect"
-                                ? (locale === "fa" ? "اتصال TCP" : "TCP Connection")
-                                : step.step}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                            {step.detail && <span className="font-mono">{step.detail}</span>}
-                            {step.duration_ms !== undefined && step.duration_ms !== null && (
-                              <span className="tabular-nums">{step.duration_ms}ms</span>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                      {connStepStatus === "done" && (
-                        <div className="flex items-center gap-2 text-sm text-emerald-600 pt-1 border-t">
-                          <CheckCircle2 className="h-4 w-4" />
-                          {locale === "fa" ? "✅ اتصال موفق" : "✅ Connection successful"}
-                        </div>
-                      )}
-                      {connStepStatus === "failed" && (
-                        <div className="flex items-center gap-2 text-sm text-rose-600 pt-1 border-t">
-                          <XCircle className="h-4 w-4" />
-                          {locale === "fa" ? "❌ اتصال ناموفق" : "❌ Connection failed"}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <hr className="border-t border-border" />
-
             {loading ? (
               <Skeleton className="h-10 w-full" />
             ) : proxies.length === 0 ? (
@@ -570,106 +504,337 @@ export default function SettingsPage() {
               ))
             )}
 
-            {showProxyForm && (
-              <div className="rounded-lg border p-3 space-y-3">
-                <input
-                  value={editingProxy?.name || ""}
-                  onChange={e => setEditingProxy(prev => ({ ...prev, name: e.target.value }))}
-                  className="h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
-                  placeholder={locale === "fa" ? "نام پروکسی" : "Proxy name"}
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <select
-                    value={editingProxy?.protocol || "http"}
-                    onChange={e => setEditingProxy(prev => ({ ...prev, protocol: e.target.value }))}
-                    className="h-9 rounded-lg border border-input bg-background px-3 py-1 text-sm"
-                  >
-                    <option value="http">HTTP</option>
-                    <option value="https">HTTPS</option>
-                    <option value="socks5">SOCKS5</option>
-                    <option value="vless">VLESS</option>
-                    <option value="trojan">Trojan</option>
-                  </select>
-                  {editingProxy?.protocol && !["http", "https", "socks5", "socks5h"].includes(editingProxy.protocol) && (
-                    <input
-                      value={editingProxy?.network || ""}
-                      onChange={e => setEditingProxy(prev => ({ ...prev, network: e.target.value }))}
-                      className="h-9 rounded-lg border border-input bg-background px-3 py-1 text-sm"
-                      placeholder={locale === "fa" ? "شبکه (ws/tcp/grpc)" : "Network (ws/tcp/grpc)"}
-                    />
-                  )}
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <input
-                    value={editingProxy?.address || ""}
-                    onChange={e => handleAddressChange(e.target.value)}
-                    className="h-9 rounded-lg border border-input bg-background px-3 py-1 text-sm col-span-2"
-                    placeholder="vless:// or trojan:// or http:// or socks5://..."
-                  />
-                  <input
-                    type="number"
-                    value={editingProxy?.port || ""}
-                    onChange={e => setEditingProxy(prev => ({ ...prev, port: parseInt(e.target.value) || 0 }))}
-                    className="h-9 rounded-lg border border-input bg-background px-3 py-1 text-sm"
-                    placeholder={locale === "fa" ? "پورت" : "Port"}
-                  />
-                </div>
-                {(editingProxy?.protocol === "http" || editingProxy?.protocol === "https" || editingProxy?.protocol === "socks5") && (
-                  <>
-                    <input
-                      value={editingProxy?.username || ""}
-                      onChange={e => setEditingProxy(prev => ({ ...prev, username: e.target.value }))}
-                      className="h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
-                      placeholder={locale === "fa" ? "نام کاربری" : "Username"}
-                    />
-                    <input
-                      value={editingProxy?.password || ""}
-                      onChange={e => setEditingProxy(prev => ({ ...prev, password: e.target.value }))}
-                      className="h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
-                      placeholder={locale === "fa" ? "رمز عبور" : "Password"}
-                    />
-                  </>
-                )}
-                {editingProxy?.protocol === "vless" && (
-                  <input
-                    value={editingProxy?.uuid || ""}
-                    onChange={e => setEditingProxy(prev => ({ ...prev, uuid: e.target.value }))}
-                    className="h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
-                    placeholder="UUID"
-                  />
-                )}
-                {editingProxy?.protocol === "trojan" && (
-                  <input
-                    value={editingProxy?.password || ""}
-                    onChange={e => setEditingProxy(prev => ({ ...prev, password: e.target.value }))}
-                    className="h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
-                    placeholder={locale === "fa" ? "رمز عبور" : "Password"}
-                  />
-                )}
-                <div className="flex gap-2">
-                  <button onClick={saveProxy} className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-all shadow-sm">
-                    <Save className="h-4 w-4" />
-                    {locale === "fa" ? "ذخیره" : "Save"}
-                  </button>
-                  <button onClick={() => { setShowProxyForm(false); setEditingProxy(null); }} className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg text-sm font-medium text-muted-foreground hover:text-foreground">
-                    {locale === "fa" ? "انصراف" : "Cancel"}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {!showProxyForm && (
-              <button
-                onClick={() => { setShowProxyForm(true); setEditingProxy({ protocol: "http" }); }}
-                className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-              >
-                <Plus className="h-4 w-4" />
-                {locale === "fa" ? "افزودن پروکسی" : "Add Proxy"}
-              </button>
-            )}
+            <button
+              onClick={openWizard}
+              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <Plus className="h-4 w-4" />
+              {locale === "fa" ? "افزودن پروکسی" : "Add Proxy"}
+            </button>
           </CardContent>
         </Card>
       </div>
+
+      {/* Proxy Wizard Dialog */}
+      {wizardOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={closeWizard}>
+          <div className="bg-background rounded-xl shadow-2xl border w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto"
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Header with steps */}
+            <div className="p-5 pb-0">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-semibold">
+                  {wizardStep === 1 && (locale === "fa" ? "افزودن پروکسی" : "Add Proxy")}
+                  {wizardStep === 2 && (locale === "fa" ? "تنظیمات پروکسی" : "Proxy Configuration")}
+                  {wizardStep === 3 && (locale === "fa" ? "تست اتصال" : "Connection Test")}
+                  {wizardStep === 4 && (locale === "fa" ? "ذخیره پروکسی" : "Save Proxy")}
+                </h3>
+                <button onClick={closeWizard} className="text-muted-foreground hover:text-foreground text-xl leading-none">&times;</button>
+              </div>
+              {/* Step indicators */}
+              <div className="flex items-center gap-1 mb-5">
+                {[1, 2, 3, 4].map(step => (
+                  <div key={step} className="flex items-center gap-1 flex-1">
+                    <div className={`h-2 rounded-full transition-all flex-1 ${step <= wizardStep ? "bg-primary" : "bg-muted"}`} />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="px-5 pb-5 space-y-4">
+              {/* Step 1: Import */}
+              {wizardStep === 1 && (
+                <div className="space-y-4">
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground block mb-1.5">
+                      {locale === "fa" ? "لینک پروکسی را وارد کنید" : "Paste proxy URL"}
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        value={wizardUrl}
+                        onChange={e => setWizardUrl(e.target.value)}
+                        onKeyDown={handleWizardUrlKeyDown}
+                        className="h-10 flex-1 rounded-lg border border-input bg-background px-3 text-sm font-mono"
+                        placeholder="vless:// or trojan:// or http:// or socks5://..."
+                      />
+                      <button
+                        onClick={handleWizardParse}
+                        disabled={wizardParsing || !wizardUrl.trim()}
+                        className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-50"
+                      >
+                        {wizardParsing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                        {locale === "fa" ? "تشخیص" : "Parse"}
+                      </button>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1.5">
+                      {locale === "fa" ? "پشتیبانی: VLESS، Trojan، HTTP، HTTPS، SOCKS5" : "Supports: VLESS, Trojan, HTTP, HTTPS, SOCKS5"}
+                    </p>
+                  </div>
+
+                  <div className="relative">
+                    <div className="absolute inset-0 flex items-center">
+                      <span className="w-full border-t" />
+                    </div>
+                    <div className="relative flex justify-center text-xs uppercase">
+                      <span className="bg-background px-2 text-muted-foreground">{locale === "fa" ? "یا" : "or"}</span>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => setWizardStep(2)}
+                    className="w-full h-10 rounded-lg border border-input bg-background text-sm font-medium hover:bg-accent transition-colors"
+                  >
+                    {locale === "fa" ? "ورود دستی اطلاعات" : "Enter manually"}
+                  </button>
+                </div>
+              )}
+
+              {/* Step 2: Configure */}
+              {wizardStep === 2 && (
+                <div className="space-y-3">
+                  <input
+                    value={wizardData?.name || ""}
+                    onChange={e => handleWizardField("name", e.target.value)}
+                    className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                    placeholder={locale === "fa" ? "نام پروکسی" : "Proxy name"}
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={wizardData?.protocol || "http"}
+                      onChange={e => handleWizardField("protocol", e.target.value)}
+                      className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+                    >
+                      <option value="http">HTTP</option>
+                      <option value="https">HTTPS</option>
+                      <option value="socks5">SOCKS5</option>
+                      <option value="vless">VLESS</option>
+                      <option value="trojan">Trojan</option>
+                    </select>
+                    {wizardData?.protocol && !["http", "https", "socks5", "socks5h"].includes(wizardData.protocol) && (
+                      <input
+                        value={wizardData?.network || ""}
+                        onChange={e => handleWizardField("network", e.target.value)}
+                        className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+                        placeholder={locale === "fa" ? "شبکه (ws/tcp/grpc)" : "Network (ws/tcp/grpc)"}
+                      />
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      value={wizardData?.address || ""}
+                      onChange={e => handleWizardAddressChange(e.target.value)}
+                      className="h-9 rounded-lg border border-input bg-background px-3 text-sm col-span-2"
+                      placeholder="vless:// or trojan:// or http://..."
+                    />
+                    <input
+                      type="number"
+                      value={wizardData?.port || ""}
+                      onChange={e => handleWizardField("port", parseInt(e.target.value) || 0)}
+                      className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+                      placeholder={locale === "fa" ? "پورت" : "Port"}
+                    />
+                  </div>
+                  {(wizardData?.protocol === "http" || wizardData?.protocol === "https" || wizardData?.protocol === "socks5") && (
+                    <>
+                      <input
+                        value={wizardData?.username || ""}
+                        onChange={e => handleWizardField("username", e.target.value)}
+                        className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                        placeholder={locale === "fa" ? "نام کاربری" : "Username"}
+                      />
+                      <input
+                        value={wizardData?.password || ""}
+                        onChange={e => handleWizardField("password", e.target.value)}
+                        className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                        placeholder={locale === "fa" ? "رمز عبور" : "Password"}
+                      />
+                    </>
+                  )}
+                  {wizardData?.protocol === "vless" && (
+                    <input
+                      value={wizardData?.uuid || ""}
+                      onChange={e => handleWizardField("uuid", e.target.value)}
+                      className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                      placeholder="UUID"
+                    />
+                  )}
+                  {wizardData?.protocol === "trojan" && (
+                    <input
+                      value={wizardData?.password || ""}
+                      onChange={e => handleWizardField("password", e.target.value)}
+                      className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                      placeholder={locale === "fa" ? "رمز عبور" : "Password"}
+                    />
+                  )}
+                </div>
+              )}
+
+              {/* Step 3: Test */}
+              {wizardStep === 3 && (
+                <div className="space-y-4">
+                  <div className="rounded-lg border bg-background p-4 space-y-2">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-medium">{locale === "fa" ? "اتصال به" : "Connecting to"}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{wizardData.protocol}://{wizardData.address}:{wizardData.port}</span>
+                    </div>
+                    {wizardTestSteps.length > 0 && (
+                      <div className="space-y-2 pt-2 border-t">
+                        {wizardTestSteps.map((step, i) => (
+                          <div key={i} className="flex items-center justify-between text-sm">
+                            <div className="flex items-center gap-2">
+                              {step.status === "success" ? (
+                                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                              ) : step.status === "failed" ? (
+                                <XCircle className="h-4 w-4 text-rose-600" />
+                              ) : (
+                                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                              )}
+                              <span>
+                                {step.step === "dns_resolution"
+                                  ? (locale === "fa" ? "تشخیص DNS" : "DNS Resolution")
+                                  : step.step === "tcp_connect"
+                                  ? (locale === "fa" ? "اتصال TCP" : "TCP Connection")
+                                  : step.step}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                              {step.detail && <span className="font-mono">{step.detail}</span>}
+                              {step.duration_ms !== undefined && step.duration_ms !== null && (
+                                <span className="tabular-nums">{step.duration_ms}ms</span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {wizardTestStatus === "success" && (
+                      <div className="flex items-center gap-2 text-sm text-emerald-600 pt-2 border-t">
+                        <CheckCircle2 className="h-4 w-4" />
+                        {locale === "fa" ? "اتصال موفق" : "Connection successful"}
+                      </div>
+                    )}
+                    {wizardTestStatus === "failed" && (
+                      <div className="flex items-center gap-2 text-sm text-rose-600 pt-2 border-t">
+                        <XCircle className="h-4 w-4" />
+                        {locale === "fa" ? "اتصال ناموفق" : "Connection failed"}
+                      </div>
+                    )}
+                  </div>
+
+                  {wizardTestStatus === "idle" && (
+                    <button
+                      onClick={handleWizardTest}
+                      className="w-full h-10 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90"
+                    >
+                      <Plug className="h-4 w-4 inline mr-1.5" />
+                      {locale === "fa" ? "شروع تست" : "Start Test"}
+                    </button>
+                  )}
+                  {wizardTestStatus === "testing" && (
+                    <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      {locale === "fa" ? "در حال تست..." : "Testing..."}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Step 4: Save */}
+              {wizardStep === 4 && (
+                <div className="space-y-4">
+                  <div className="rounded-lg border bg-background p-4 space-y-2">
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+                      <div>
+                        <span className="text-muted-foreground text-xs">{locale === "fa" ? "پروتکل" : "Protocol"}:</span>
+                        <span className="font-mono font-semibold block">{wizardData.protocol?.toUpperCase()}</span>
+                      </div>
+                      {wizardData.network && <div>
+                        <span className="text-muted-foreground text-xs">{locale === "fa" ? "شبکه" : "Network"}:</span>
+                        <span className="font-mono block">{wizardData.network}</span>
+                      </div>}
+                      <div className="col-span-2">
+                        <span className="text-muted-foreground text-xs">{locale === "fa" ? "آدرس" : "Host"}:</span>
+                        <span className="font-mono block">{wizardData.address}:{wizardData.port}</span>
+                      </div>
+                      {wizardData.uuid && <div className="col-span-2 truncate">
+                        <span className="text-muted-foreground text-xs">UUID:</span>
+                        <span className="font-mono text-xs block truncate">{wizardData.uuid}</span>
+                      </div>}
+                      {wizardData.username && <div className="col-span-2">
+                        <span className="text-muted-foreground text-xs">{locale === "fa" ? "نام کاربری" : "Username"}:</span>
+                        <span className="font-mono text-xs block">{wizardData.username}</span>
+                      </div>}
+                    </div>
+                  </div>
+
+                  <input
+                    value={wizardData?.name || ""}
+                    onChange={e => handleWizardField("name", e.target.value)}
+                    className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                    placeholder={locale === "fa" ? "نام پروکسی" : "Proxy name"}
+                  />
+
+                  <button
+                    onClick={handleWizardSave}
+                    disabled={!wizardData?.name || !wizardData?.address || !wizardData?.port}
+                    className="w-full h-10 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-50"
+                  >
+                    <Save className="h-4 w-4 inline mr-1.5" />
+                    {locale === "fa" ? "ذخیره پروکسی" : "Save Proxy"}
+                  </button>
+                </div>
+              )}
+
+              {/* Navigation */}
+              <div className="flex items-center justify-between pt-2">
+                <div>
+                  {wizardStep > 1 && wizardStep <= 3 && (
+                    <button
+                      onClick={() => {
+                        if (wizardStep === 2 && wizardUrl) { setWizardStep(1); }
+                        else if (wizardStep === 2) { setWizardStep(1); }
+                        else if (wizardStep === 3) { setWizardStep(2); setWizardTestStatus("idle"); setWizardTestSteps([]); }
+                        else if (wizardStep === 4) { setWizardStep(3); }
+                      }}
+                      className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg text-sm font-medium text-muted-foreground hover:text-foreground"
+                    >
+                      {locale === "fa" ? "→ قبلی" : "← Back"}
+                    </button>
+                  )}
+                </div>
+                <div>
+                  {wizardStep === 2 && (
+                    <button
+                      onClick={() => setWizardStep(3)}
+                      disabled={!wizardData?.address || !wizardData?.port}
+                      className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-50"
+                    >
+                      {locale === "fa" ? "تست اتصال" : "Test Connection"} →
+                    </button>
+                  )}
+                  {wizardStep === 3 && wizardTestStatus === "failed" && (
+                    <button
+                      onClick={() => setWizardStep(2)}
+                      className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg text-sm font-medium text-muted-foreground hover:text-foreground"
+                    >
+                      {locale === "fa" ? "تصحیح تنظیمات" : "Fix Settings"}
+                    </button>
+                  )}
+                  {wizardStep === 3 && (wizardTestStatus === "success" || wizardTestStatus === "failed") && (
+                    <button
+                      onClick={() => setWizardStep(4)}
+                      className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90"
+                    >
+                      {locale === "fa" ? "ادامه" : "Continue"} →
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
