@@ -21,7 +21,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="fa">
-      <body style={{ fontFamily: "'Vazirmatn', system-ui, sans-serif" }}>
+      <body>
         <ClientLayout>
           <div className="flex min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-background via-background to-muted/30">
             <aside className="fixed inset-y-0 left-0 z-30 w-56 border-r bg-card/80 backdrop-blur-xl flex flex-col md:sticky">

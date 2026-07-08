@@ -115,10 +115,13 @@ class PostRepository:
             count_query = count_query.where(SocialPost.platform == filters.platform)
 
         if filters.keyword:
-            query = query.where(SocialPost.keyword_matched == filters.keyword)
-            count_query = count_query.where(
-                SocialPost.keyword_matched == filters.keyword
-            )
+            keywords = [k.strip() for k in filters.keyword.split(",") if k.strip()]
+            if len(keywords) > 1:
+                query = query.where(SocialPost.keyword_matched.in_(keywords))
+                count_query = count_query.where(SocialPost.keyword_matched.in_(keywords))
+            else:
+                query = query.where(SocialPost.keyword_matched == filters.keyword)
+                count_query = count_query.where(SocialPost.keyword_matched == filters.keyword)
 
         if filters.date_from:
             query = query.where(SocialPost.published_at >= filters.date_from)
