@@ -4,14 +4,11 @@ WORKDIR /app
 
 RUN pip install --no-cache-dir wheel
 
+# Only copy what's needed to build the wheel (deps + shared)
 COPY pyproject.toml .
-COPY backend/ backend/
 COPY shared/ shared/
-COPY collectors/ collectors/
-COPY bot/ bot/
-COPY tests/ tests/
 
-RUN pip wheel --no-cache-dir --wheel-dir /wheels .[dev]
+RUN pip wheel --no-cache-dir --wheel-dir /wheels .
 
 
 FROM python:3.11-slim
@@ -42,7 +39,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=builder /wheels /wheels
 RUN pip install --no-cache-dir /wheels/*.whl
 
-COPY backend/ backend/
+# Only copy what's needed at runtime
+COPY collectors/ collectors/
 COPY shared/ shared/
 
 RUN python -m playwright install --with-deps chromium

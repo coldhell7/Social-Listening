@@ -46,17 +46,17 @@ def _serialize_post(post: SocialPostDB) -> dict:
         "author": post.author,
         "text": post.text,
         "url": post.url,
-        "published_at": post.published_at.isoformat(),
-        "collected_at": post.collected_at.isoformat(),
+        "publishedAt": post.published_at.isoformat(),
+        "collectedAt": post.collected_at.isoformat(),
         "likes": post.likes,
         "shares": post.shares,
         "comments": post.comments,
-        "keyword_matched": post.keyword_matched,
-        "platform_id": post.platform_id,
-        "content_hash": post.content_hash,
-        "url_hash": post.url_hash,
-        "raw_data": post.raw_data,
-        "created_at": post.created_at.isoformat(),
+        "keywordMatched": post.keyword_matched,
+        "platformId": post.platform_id,
+        "contentHash": post.content_hash,
+        "urlHash": post.url_hash,
+        "rawData": post.raw_data,
+        "createdAt": post.created_at.isoformat(),
     }
 
 
@@ -272,10 +272,12 @@ async def delete_source(
 @projects_router.get("")
 async def list_projects(
     show_sample: bool = Query(default=True),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=200),
     session: AsyncSession = Depends(get_session),
 ) -> list[ProjectResponse]:
     repo = ProjectRepository(session)
-    projects = await repo.list_all(show_sample=show_sample)
+    projects = await repo.list_all(show_sample=show_sample, page=page, page_size=page_size)
     return [
         ProjectResponse(
             id=str(p.id),

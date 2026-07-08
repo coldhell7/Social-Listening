@@ -13,6 +13,8 @@ from redis.asyncio import Redis
 
 from shared.models import KeywordConfig, SocialPost
 
+import backend.core.keyword.engine as kw_engine
+
 log = structlog.get_logger()
 
 
@@ -40,43 +42,20 @@ class TokenBucket:
 
 
 class KeywordEngine:
+    """Thin wrapper around backend.core.keyword.engine.KeywordEngine.
+
+    Provides backward-compatible .matches() and .filter() methods.
+    """
+
     def __init__(self, config: KeywordConfig | None = None) -> None:
         self.config = config or KeywordConfig(keywords=[])
+        self._engine = kw_engine.KeywordEngine()
 
     def matches(self, text: str | None) -> str | None:
         if not text:
             return None
-        if not self.config.keywords and not self.config.regex_pattern:
-            return None
-
-        text_lower = text.lower()
-        match_type = self.config.match_type
-
-        if match_type == "exact" or self.config.exact_match:
-            for kw in self.config.keywords:
-                if kw.lower() == text_lower:
-                    return kw
-
-        elif match_type == "regex":
-            if self.config.regex_pattern:
-                try:
-                    if re.search(self.config.regex_pattern, text):
-                        return self.config.regex_pattern
-                except re.error:
-                    pass
-            for kw in self.config.keywords:
-                try:
-                    if re.search(kw, text):
-                        return kw
-                except re.error:
-                    continue
-
-        else:
-            for kw in self.config.keywords:
-                if kw.lower() in text_lower:
-                    return kw
-
-        return None
+        matched = self._engine.match_keywords(text, self.config)
+        return matched[0] if matched else None
 
     def filter(self, items: list[dict[str, Any]], text_field: str = "text") -> list[tuple[Any, str]]:
         results: list[tuple[Any, str]] = []
@@ -96,6 +75,7 @@ class BaseCollector(ABC):
         poll_interval: int = 60,
         max_tokens: int = 10,
         refill_rate: float = 1.0,
+        proxy: dict | None = None,
     ) -> None:
         self._config = config
         self._redis_url = redis_url
@@ -112,6 +92,7 @@ class BaseCollector(ABC):
         self._backoff_max = 60.0
         self._keyword_engine = KeywordEngine(config)
         self._logger = log.bind(platform=self.platform)
+        self._proxy = proxy or {}
 
     @property
     @abstractmethod
@@ -160,7 +141,14 @@ class BaseCollector(ABC):
         data = post.model_dump()
         data["published_at"] = data["published_at"].isoformat()
         data["collected_at"] = data["collected_at"].isoformat()
-        await redis.xadd("posts:incoming", data, maxlen=10000)
+        # Use consumer group stream for reliable delivery
+        stream = "posts:incoming"
+        await redis.xadd(stream, data, maxlen=10000)
+        # Ensure consumer group exists (idempotent)
+        try:
+            await redis.xgroup_create(stream, "workers", mkstream=True)
+        except Exception:
+            pass  # Group already exists
         self.metrics["posts_collected"] += 1
         self._logger.debug("post_published", platform_id=post.platform_id, keyword=post.keyword_matched)
 
@@ -179,6 +167,37 @@ class BaseCollector(ABC):
             },
             maxlen=1000,
         )
+
+    @property
+    def proxy_url(self) -> str | None:
+        proto = self._proxy.get("protocol", "")
+        if proto in ("http", "https", "socks5", "socks5h"):
+            addr = self._proxy.get("address", "")
+            port = self._proxy.get("port", 0)
+            username = self._proxy.get("username")
+            password = self._proxy.get("password")
+            url = f"{proto}://"
+            if username and password:
+                url += f"{username}:{password}@"
+            elif username:
+                url += f"{username}@"
+            url += f"{addr}:{port}"
+            return url
+        return None
+
+    @property
+    def proxy_playwright(self) -> dict | None:
+        proto = self._proxy.get("protocol", "")
+        if proto in ("http", "https", "socks5", "socks5h"):
+            addr = self._proxy.get("address", "")
+            port = self._proxy.get("port", 0)
+            cfg: dict = {"server": f"{proto}://{addr}:{port}"}
+            if self._proxy.get("username"):
+                cfg["username"] = self._proxy["username"]
+            if self._proxy.get("password"):
+                cfg["password"] = self._proxy["password"]
+            return cfg
+        return None
 
     async def _exponential_backoff(self) -> None:
         delay = min(self._backoff, self._backoff_max)

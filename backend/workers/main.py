@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from hashlib import sha256
 from typing import Any
 
 import redis.asyncio as redis
@@ -9,27 +8,36 @@ import structlog
 from arq import WorkerSettings as ArqWorkerSettings
 
 from backend.core.keyword.engine import KeywordEngine
+from backend.core.pipeline.dedup import DedupChecker
 from backend.core.models.post import SocialPost as SocialPostDB
 from backend.database.repositories import CollectorRepository, PostRepository
-from backend.database.session import async_session_factory, close_db, init_db
+from backend.database.session import async_session_factory
 from shared.config import settings
 from shared.models import CollectorStatus, SocialPost
 
 logger = structlog.get_logger(__name__)
 
-
 async def startup(ctx: dict) -> None:
     logger.info("worker_startup")
-    await init_db()
     ctx["redis"] = redis.from_url(str(settings.REDIS_URL), decode_responses=True)
     ctx["kw_engine"] = KeywordEngine()
+
+    # Start background stream consumer
+    import asyncio
+    from backend.workers.handlers import stream_consumer
+
+    ctx["stream_task"] = asyncio.create_task(stream_consumer(ctx))
+    logger.info("stream_consumer_started")
 
 
 async def shutdown(ctx: dict) -> None:
     logger.info("worker_shutdown")
+    # Cancel stream consumer
+    stream_task = ctx.get("stream_task")
+    if stream_task:
+        stream_task.cancel()
     if "redis" in ctx:
         await ctx["redis"].aclose()
-    await close_db()
 
 
 async def process_post(ctx: dict, post_data: dict) -> dict:
@@ -101,28 +109,8 @@ async def process_post(ctx: dict, post_data: dict) -> dict:
 
 
 async def dedup_post(ctx: dict, post: SocialPost) -> bool:
-    async with async_session_factory() as session:
-        repo = PostRepository(session)
-
-        if post.platform_id:
-            existing = await repo.get_by_platform_id(post.platform, post.platform_id)
-            if existing:
-                logger.debug("duplicate_found_by_platform_id", platform_id=post.platform_id)
-                return True
-
-        url_hash = sha256(post.url.encode("utf-8")).hexdigest()
-        existing = await repo.get_by_url_hash(url_hash)
-        if existing:
-            logger.debug("duplicate_found_by_url_hash", url_hash=url_hash)
-            return True
-
-        content_hash = sha256(post.text.encode("utf-8")).hexdigest()
-        existing = await repo.get_by_content_hash(content_hash)
-        if existing:
-            logger.debug("duplicate_found_by_content_hash", content_hash=content_hash)
-            return True
-
-    return False
+    checker = DedupChecker(redis_client=ctx.get("redis"))
+    return await checker.is_duplicate(post)
 
 
 async def keyword_matching(ctx: dict, post: SocialPost) -> list[str]:

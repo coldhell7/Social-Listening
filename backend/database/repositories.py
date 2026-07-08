@@ -417,10 +417,12 @@ class ProjectRepository:
         await self.session.refresh(project)
         return project
 
-    async def list_all(self, show_sample: bool = True) -> list[Project]:
+    async def list_all(self, show_sample: bool = True, page: int = 1, page_size: int = 50) -> list[Project]:
         stmt = select(Project).order_by(Project.created_at.desc())
         if not show_sample:
             stmt = stmt.where(Project.is_sample == False)
+        offset = (page - 1) * page_size
+        stmt = stmt.offset(offset).limit(page_size)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 

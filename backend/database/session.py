@@ -47,9 +47,14 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db() -> None:
+    """Initialize database tables.
+
+    In development, creates all tables from metadata.
+    In production, use Alembic: `alembic upgrade head`
+    """
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    logger.info("database_tables_created")
+    logger.info("database_tables_initialized")
 
 
 async def close_db() -> None:
