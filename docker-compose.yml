@@ -84,6 +84,8 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://social:social@postgres:5432/social_listening
       REDIS_URL: redis://redis:6379/0
+    volumes:
+      - collector-sessions:/app/collectors/telegram/sessions
     depends_on:
       postgres:
         condition: service_healthy
@@ -234,6 +236,8 @@ volumes:
   postgres-data:
     driver: local
   redis-data:
+    driver: local
+  collector-sessions:
     driver: local
   prometheus-data:
     driver: local

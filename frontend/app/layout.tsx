@@ -24,7 +24,7 @@ export default function RootLayout({
       <body>
         <ClientLayout>
           <div className="flex min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-background via-background to-muted/30">
-            <aside className="fixed inset-y-0 left-0 z-30 w-56 border-r bg-card/80 backdrop-blur-xl flex flex-col md:sticky">
+            <aside className="fixed inset-y-0 right-0 z-30 w-56 border-l bg-card/80 backdrop-blur-xl flex flex-col md:sticky">
               <div className="flex items-center gap-2 px-4 h-14 border-b border-border/50">
                 <div className="h-7 w-7 rounded-xl bg-gradient-to-br from-primary to-primary/60 flex items-center justify-center shadow-sm">
                   <MessageSquare className="h-4 w-4 text-primary-foreground" />

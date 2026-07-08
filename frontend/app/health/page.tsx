@@ -22,6 +22,7 @@ import {
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchPlatformHealth, fetchHealth } from "@/lib/api";
+import { useI18n } from "@/lib/i18n/context";
 import type { CollectorStatus } from "@/lib/types";
 
 interface PlatformTrend {
@@ -80,6 +81,8 @@ function healthBadge(health: string, configured?: boolean) {
 }
 
 export default function HealthPage() {
+  const { t, locale } = useI18n();
+  const s = t.health;
   const [data, setData] = useState<HealthPageData | null>(null);
   const [overall, setOverall] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -114,13 +117,13 @@ export default function HealthPage() {
   const reachableCount = data?.platforms.filter((p) => p.reachable === true).length ?? 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" dir={locale === "fa" ? "rtl" : "ltr"}>
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Health</h1>
+          <h1 className="text-2xl font-bold">{s.title}</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Connection status and activity for each social media platform
+            {locale === "fa" ? "وضعیت اتصال به شبکه‌های اجتماعی" : "Connection status and activity for each social media platform"}
           </p>
         </div>
         <button
@@ -129,7 +132,7 @@ export default function HealthPage() {
           className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 shadow-sm transition-all active:scale-[0.97]"
         >
           <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
-          {refreshing ? "Refreshing..." : "Refresh"}
+          {refreshing ? (locale === "fa" ? "در حال به‌روزرسانی..." : "Refreshing...") : (locale === "fa" ? "به‌روزرسانی" : "Refresh")}
         </button>
       </div>
 

@@ -399,29 +399,20 @@ async def collect_project(
         raise HTTPException(status_code=404, detail="Project not found")
 
     platforms = project.platforms or []
-    results = {}
-    mgr = CollectorManager()
 
-    for platform in platforms:
-        try:
+    # Trigger collectors via Redis (they will pick up the project's config)
+    try:
+        mgr = CollectorManager()
+        for platform in platforms:
             await mgr.restart_collector(platform)
-            status = await mgr.get_status(platform)
-            results[platform] = {
-                "action": "restarted",
-                "posts_collected": status.posts_collected if status else 0,
-            }
-        except Exception as e:
-            logger.exception("collect_failed", platform=platform)
-            results[platform] = {"action": "error", "error": str(e)}
+    except Exception:
+        logger.exception("collector_restart_failed")
+        # Non-fatal: stats will still be returned
 
-    # Short wait for collectors to start producing
-    import asyncio
-
-    await asyncio.sleep(2)
-
+    # Query current stats from database
     post_repo = PostRepository(session)
-    stats = await post_repo.get_project_stats(project, days=days)
     recent = await post_repo.get_project_stats(project, days=1)
+    stats = await post_repo.get_project_stats(project, days=days)
 
     collector_repo = CollectorRepository(session)
     collector_statuses = {}
@@ -437,7 +428,7 @@ async def collect_project(
     return {
         "project_id": str(project_id),
         "project_name": project.name,
-        "platforms": results,
+        "platforms": {p: {"action": "triggered"} for p in platforms},
         "collector_statuses": collector_statuses,
         "stats": stats,
         "recent": recent,

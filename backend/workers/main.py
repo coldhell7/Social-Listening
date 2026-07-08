@@ -42,9 +42,6 @@ async def process_post(ctx: dict, post_data: dict) -> dict:
             logger.info("duplicate_post_skipped", platform_id=post.platform_id)
             return {"status": "skipped", "reason": "duplicate", "platform_id": post.platform_id}
 
-        post.content_hash = sha256(post.text.encode("utf-8")).hexdigest()
-        post.url_hash = sha256(post.url.encode("utf-8")).hexdigest()
-
         matched = await keyword_matching(ctx, post)
         if matched:
             post.keyword_matched = matched[0]
@@ -165,9 +162,6 @@ async def enrich_post(ctx: dict, post: SocialPost) -> SocialPost:
     raw_data["detected_language"] = lang
 
     enriched = post.model_copy(update={"raw_data": raw_data})
-
-    enriched.content_hash = sha256(text.encode("utf-8")).hexdigest()
-    enriched.url_hash = sha256(post.url.encode("utf-8")).hexdigest()
 
     return enriched
 

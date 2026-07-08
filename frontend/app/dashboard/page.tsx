@@ -20,41 +20,11 @@ import {
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AddProjectWizard } from "@/components/add-project-wizard";
-
-interface Project {
-  id: string;
-  name: string;
-  keywords: string[];
-  platforms: string[];
-  isActive: boolean;
-  showOnDashboard: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
+import { fetchProjects, fetchAnalytics, fetchProjectStats, collectProject } from "@/lib/api";
+import type { Project, AnalyticsSummary } from "@/lib/types";
+import { useI18n } from "@/lib/i18n/context";
 
 interface ProjectStats {
-  total_24h: number;
-  per_platform: Record<string, number>;
-  recent_count: number;
-}
-
-interface CollectResult {
-  project_id: string;
-  project_name: string;
-  collector_statuses: Record<string, { posts_collected: number; is_running: boolean }>;
-  posts: ProjectStats;
-}
-
-interface AnalyticsSummary {
-  totalPosts: number;
-  dailyCounts: Record<string, number>;
-  weeklyCounts: Record<string, number>;
-  topKeywords: { keyword: string; count: number }[];
-  topAuthors: { author: string; count: number }[];
-  growthTrend: number;
-}
-
-interface StatsResult {
   total_24h: number;
   per_platform: Record<string, number>;
   recent_count: number;
@@ -67,18 +37,8 @@ const PLATFORM_ICONS: Record<string, React.ReactNode> = {
   linkedin: <Briefcase className="h-3.5 w-3.5" />,
 };
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
-
-async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
-  if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
-  return res.json() as Promise<T>;
-}
-
 export default function DashboardPage() {
+  const { t, locale, dir } = useI18n();
   const [projects, setProjects] = useState<Project[]>([]);
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -92,8 +52,8 @@ export default function DashboardPage() {
   const load = useCallback(async () => {
     try {
       const [proj, sum] = await Promise.all([
-        api<Project[]>("/projects"),
-        api<AnalyticsSummary>("/analytics/summary"),
+        fetchProjects(),
+        fetchAnalytics(),
       ]);
       setProjects(proj);
       setSummary(sum);
@@ -103,7 +63,7 @@ export default function DashboardPage() {
       const loadingMap: Record<string, boolean> = {};
       for (const p of proj) {
         loadingMap[p.id] = true;
-        api<StatsResult>(`/projects/${p.id}/stats?days=1`)
+        fetchProjectStats(p.id, 1)
           .then((s) => { statsMap[p.id] = s; setProjectStats({ ...statsMap }); })
           .catch(() => {})
           .finally(() => { loadingMap[p.id] = false; setLoadingStats({ ...loadingMap }); });
@@ -122,15 +82,15 @@ export default function DashboardPage() {
     setCollectingId(project.id);
     setCollectFeedback((prev) => ({ ...prev, [project.id]: "" }));
     try {
-      const result = await api<CollectResult>(`/projects/${project.id}/collect`, { method: "POST" });
-      const rc = result.posts.recent_count;
-      setCollectFeedback((prev) => ({ ...prev, [project.id]: `+${rc} posts` }));
+      const result = await collectProject(project.id);
+      const rc = result.stats.recent_count;
+      setCollectFeedback((prev) => ({ ...prev, [project.id]: locale === "fa" ? `+${rc} پست` : `+${rc} posts` }));
       setProjectStats((prev) => ({
         ...prev,
-        [project.id]: result.posts,
+        [project.id]: result.stats,
       }));
     } catch {
-      setCollectFeedback((prev) => ({ ...prev, [project.id]: "Failed" }));
+      setCollectFeedback((prev) => ({ ...prev, [project.id]: locale === "fa" ? "ناموفق" : "Failed" }));
     } finally {
       setCollectingId(null);
       setTimeout(() => {
@@ -146,19 +106,19 @@ export default function DashboardPage() {
 
   if (!hasProjects) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center">
+      <div dir={dir} className="flex flex-col items-center justify-center min-h-[60vh] text-center">
         <div className="rounded-full bg-muted p-4 mb-4">
           <Globe className="h-8 w-8 text-muted-foreground" />
         </div>
-        <h1 className="text-2xl font-bold mb-2">Dashboard</h1>
+        <h1 className="text-2xl font-bold mb-2">{t.nav.dashboard}</h1>
         <p className="text-muted-foreground text-sm max-w-sm mb-6">
-          Your dashboard is empty. Create a project to start monitoring social media conversations.
+          {locale === "fa" ? "هنوز پروژه‌ای ایجاد نکرده‌اید. اولین پروژه خود را بسازید و مانیتورینگ شبکه‌های اجتماعی را شروع کنید." : "Your dashboard is empty. Create a project to start monitoring social media conversations."}
         </p>
         <button
           onClick={() => setWizardOpen(true)}
           className="inline-flex items-center gap-1.5 h-10 px-5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"
         >
-          <Wand2 className="h-4 w-4" /> New Project
+          <Wand2 className="h-4 w-4" /> {t.project.newProject}
         </button>
         <AddProjectWizard open={wizardOpen} onClose={() => setWizardOpen(false)} onComplete={() => load()} />
       </div>
@@ -176,19 +136,19 @@ export default function DashboardPage() {
     : 0;
 
   return (
-    <div className="space-y-6">
+    <div dir={dir} className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Dashboard</h1>
+          <h1 className="text-2xl font-bold">{t.nav.dashboard}</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {projects.length} project{projects.length > 1 ? "s" : ""} &middot; {totalKeywords} keyword{totalKeywords > 1 ? "s" : ""}
+            {projects.length} {locale === "fa" ? "پروژه" : `project${projects.length > 1 ? "s" : ""}`} &middot; {totalKeywords} {locale === "fa" ? "کلمه کلیدی" : `keyword${totalKeywords > 1 ? "s" : ""}`}
           </p>
         </div>
         <button
           onClick={() => setWizardOpen(true)}
           className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 shadow-sm transition-all active:scale-[0.97]"
         >
-          <Wand2 className="h-4 w-4" /> New Project
+          <Wand2 className="h-4 w-4" /> {t.project.newProject}
         </button>
       </div>
 
@@ -196,7 +156,7 @@ export default function DashboardPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Card className="shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2 pt-4 px-4">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Total Posts</CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground">{locale === "fa" ? "کل پست‌ها" : "Total Posts"}</CardTitle>
             <MessageSquare className="h-3.5 w-3.5 text-muted-foreground" />
           </CardHeader>
           <CardContent className="px-4 pb-4">
@@ -205,7 +165,7 @@ export default function DashboardPage() {
         </Card>
         <Card className="shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2 pt-4 px-4">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Today</CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground">{locale === "fa" ? "امروز" : "Today"}</CardTitle>
             <Activity className="h-3.5 w-3.5 text-muted-foreground" />
           </CardHeader>
           <CardContent className="px-4 pb-4">
@@ -214,7 +174,7 @@ export default function DashboardPage() {
         </Card>
         <Card className="shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2 pt-4 px-4">
-            <CardTitle className="text-xs font-medium text-muted-foreground">This Week</CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground">{locale === "fa" ? "این هفته" : "This Week"}</CardTitle>
             <BarChart3 className="h-3.5 w-3.5 text-muted-foreground" />
           </CardHeader>
           <CardContent className="px-4 pb-4">
@@ -223,7 +183,7 @@ export default function DashboardPage() {
         </Card>
         <Card className="shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2 pt-4 px-4">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Projects</CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground">{locale === "fa" ? "پروژه‌ها" : "Projects"}</CardTitle>
             <Layers className="h-3.5 w-3.5 text-muted-foreground" />
           </CardHeader>
           <CardContent className="px-4 pb-4">
@@ -232,7 +192,7 @@ export default function DashboardPage() {
         </Card>
         <Card className="shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between pb-2 pt-4 px-4">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Keywords</CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground">{locale === "fa" ? "کلمات کلیدی" : "Keywords"}</CardTitle>
             <Hash className="h-3.5 w-3.5 text-muted-foreground" />
           </CardHeader>
           <CardContent className="px-4 pb-4">
@@ -292,7 +252,7 @@ export default function DashboardPage() {
                 <div className="flex items-center gap-4 text-xs">
                   <div className="flex items-center gap-1.5">
                     <MessageSquare className="h-3 w-3 text-muted-foreground" />
-                    <span className="text-muted-foreground">24h:</span>
+                    <span className="text-muted-foreground">{locale === "fa" ? "۲۴ ساعت:" : "24h:"}</span>
                     <span className="font-semibold tabular-nums">
                       {loadingStatsForProject ? (
                         <Skeleton className="inline-block h-3 w-6 align-middle" />
@@ -303,7 +263,7 @@ export default function DashboardPage() {
                   </div>
                   <div className="flex items-center gap-1">
                     <Activity className="h-3 w-3 text-muted-foreground" />
-                    <span className="text-muted-foreground">Recent:</span>
+                    <span className="text-muted-foreground">{locale === "fa" ? "اخیر:" : "Recent:"}</span>
                     <span className="font-semibold tabular-nums">
                       {loadingStatsForProject ? (
                         <Skeleton className="inline-block h-3 w-6 align-middle" />
@@ -328,7 +288,7 @@ export default function DashboardPage() {
                     <RefreshCw
                       className={`h-3.5 w-3.5 ${isCollecting ? "animate-spin" : ""}`}
                     />
-                    {isCollecting ? "Fetching..." : "Fetch Now"}
+                    {isCollecting ? (locale === "fa" ? "در حال دریافت..." : "Fetching...") : (locale === "fa" ? "دریافت" : "Fetch Now")}
                   </button>
                   {feedback && (
                     <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 animate-in fade-in slide-in-from-left-1">

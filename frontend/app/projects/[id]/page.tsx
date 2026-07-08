@@ -28,7 +28,8 @@ import {
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PostTimeline } from "@/components/timeline";
-import { fetchPosts } from "@/lib/api";
+import { fetchProject, updateProject, fetchProjectStats, collectProject } from "@/lib/api";
+import { useI18n } from "@/lib/i18n/context";
 import type { PostFilters } from "@/lib/types";
 
 interface Project {
@@ -44,11 +45,11 @@ interface Project {
 }
 
 interface ProjectStats {
-  project_id: string;
-  project_name: string;
   total_24h: number;
   per_platform: Record<string, number>;
   recent_count: number;
+  project_id?: string;
+  project_name?: string;
 }
 
 interface CollectResult {
@@ -91,20 +92,10 @@ const CHIP_COLORS = [
   "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-800",
 ];
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/soul/api/v1";
-
-async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
-  if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
-  return res.json() as Promise<T>;
-}
-
 export default function ProjectDetailPage() {
   const params = useParams();
   const projectId = params.id as string;
+  const { t, locale } = useI18n();
 
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
@@ -133,7 +124,7 @@ export default function ProjectDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      const p = await api<Project>(`/projects/${projectId}`);
+      const p = await fetchProject(projectId);
       setProject(p);
       setEditName(p.name);
       setEditKeywords(p.keywords);
@@ -151,7 +142,7 @@ export default function ProjectDetailPage() {
     setStatsLoading(true);
     setStatsError(null);
     try {
-      const s = await api<ProjectStats>(`/projects/${projectId}/stats?days=30`);
+      const s = await fetchProjectStats(projectId, 30);
       setStats(s);
     } catch (e) {
       setStatsError(e instanceof Error ? e.message : "بارگذاری آمار ناموفق بود");
@@ -200,15 +191,12 @@ export default function ProjectDetailPage() {
     setSaving(true);
     setSaveError(null);
     try {
-      const updated = await api<Project>(`/projects/${projectId}`, {
-        method: "PATCH",
-        body: JSON.stringify({
+      const updated = await updateProject(projectId, {
           name: editName.trim(),
           keywords: editKeywords,
           platforms: editPlatforms,
           checkIntervalMinutes: editInterval,
-        }),
-      });
+        });
       setProject(updated);
       setEditing(false);
     } catch (e) {
@@ -244,7 +232,7 @@ export default function ProjectDetailPage() {
     setCollectError(null);
     setCollectSuccess(null);
     try {
-      const result = await api<CollectResult>(`/projects/${projectId}/collect?days=30`, { method: "POST" });
+      const result = await collectProject(projectId, 30);
 
       const hasErrors = Object.values(result.collector_statuses).some(
         (s) => s.health === "unhealthy" || s.errors > 0
@@ -323,7 +311,7 @@ export default function ProjectDetailPage() {
     : 0;
 
   return (
-    <div className="space-y-5 animate-fade-in" dir="rtl">
+    <div className="space-y-5 animate-fade-in" dir={locale === "fa" ? "rtl" : "ltr"}>
 
       {/* Header */}
       <div className="flex items-center justify-between">

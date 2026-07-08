@@ -22,15 +22,26 @@ import {
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/lib/i18n/context";
-import { fetchSettings, updateSetting } from "@/lib/api";
-
-const BASE = "/soul/api/v1";
+import {
+  fetchSettings,
+  updateSetting,
+  fetchCredentials,
+  saveCredential,
+  testCredential,
+  fetchProxies,
+  createProxy,
+  deleteProxy as deleteProxyApi,
+  activateProxy as activateProxyApi,
+  testProxy as testProxyApi,
+  testProxyDetail,
+  parseProxyUrl,
+} from "@/lib/api";
 
 const PLATFORMS = [
-  { key: "telegram", label: "Telegram", icon: Send, color: "text-blue-500", fields: ["TELEGRAM_API_ID", "TELEGRAM_API_HASH"] },
-  { key: "twitter", label: "Twitter / X", icon: AtSign, color: "text-sky-500", fields: ["TWITTER_USERNAME", "TWITTER_PASSWORD"] },
+  { key: "telegram", label: "Telegram", icon: Send, color: "text-blue-500", fields: ["TELEGRAM_API_ID", "TELEGRAM_API_HASH", "TELEGRAM_BOT_TOKEN", "TELEGRAM_PHONE"] },
+  { key: "twitter", label: "Twitter / X", icon: AtSign, color: "text-sky-500", fields: ["TWITTER_USERNAME", "TWITTER_PASSWORD", "TWITTER_EMAIL"] },
   { key: "instagram", label: "Instagram", icon: Camera, color: "text-pink-500", fields: ["INSTAGRAM_USERNAME", "INSTAGRAM_PASSWORD"] },
-  { key: "linkedin", label: "LinkedIn", icon: Briefcase, color: "text-blue-700", fields: ["LINKEDIN_USERNAME", "LINKEDIN_PASSWORD"] },
+  { key: "linkedin", label: "LinkedIn", icon: Briefcase, color: "text-blue-700", fields: ["LINKEDIN_EMAIL", "LINKEDIN_PASSWORD", "LINKEDIN_COOKIES"] },
 ];
 
 interface ProxyItem {
@@ -78,8 +89,8 @@ export default function SettingsPage() {
     try {
       const [settings, credsRes, proxiesRes] = await Promise.all([
         fetchSettings(),
-        fetch(`${BASE}/credentials`).then(r => r.json()),
-        fetch(`${BASE}/proxies`).then(r => r.json()),
+        fetchCredentials(),
+        fetchProxies(),
       ]);
       const sampleSetting = settings.find((s: any) => s.key === "show_sample");
       if (sampleSetting) setShowSample(sampleSetting.value === "true");
@@ -117,12 +128,7 @@ export default function SettingsPage() {
     setConnResult(null);
     try {
       const fields = Object.entries(dialogCreds).map(([key, value]) => ({ key, value }));
-      const res = await fetch(`${BASE}/credentials/${dialogPlatform}/test`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fields }),
-      });
-      const data = await res.json();
+      const data = await testCredential(dialogPlatform, fields);
       setConnResult(data);
     } catch (e: any) {
       setConnResult({ reachable: false, error: e.message });
@@ -135,11 +141,7 @@ export default function SettingsPage() {
     setSavingCreds(true);
     try {
       const fields = Object.entries(dialogCreds).map(([key, value]) => ({ key, value }));
-      await fetch(`${BASE}/credentials/${dialogPlatform}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fields }),
-      });
+      await saveCredential(dialogPlatform, fields);
       setDialogPlatform(null);
       load();
     } catch {}
@@ -149,8 +151,7 @@ export default function SettingsPage() {
   const testProxy = async (id: string) => {
     setTestingProxy(id);
     try {
-      const res = await fetch(`${BASE}/proxies/${id}/test`);
-      const data = await res.json();
+      const data = await testProxyApi(id);
       setProxyTestResult(prev => ({ ...prev, [id]: data }));
     } catch {}
     setTestingProxy(null);
@@ -159,11 +160,7 @@ export default function SettingsPage() {
   const handleWizardSave = async () => {
     if (!wizardData?.name || !wizardData?.address || !wizardData?.port) return;
     try {
-      await fetch(`${BASE}/proxies`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(wizardData),
-      });
+      await createProxy(wizardData);
       setWizardOpen(false);
       setWizardStep(1);
       setWizardData({ protocol: "http" });
@@ -176,14 +173,14 @@ export default function SettingsPage() {
 
   const deleteProxy = async (id: string) => {
     try {
-      await fetch(`${BASE}/proxies/${id}`, { method: "DELETE" });
+      await deleteProxyApi(id);
       load();
     } catch {}
   };
 
   const activateProxy = async (id: string) => {
     try {
-      await fetch(`${BASE}/proxies/${id}/activate`, { method: "POST" });
+      await activateProxyApi(id);
       load();
     } catch {}
   };
@@ -192,28 +189,21 @@ export default function SettingsPage() {
     if (!wizardUrl.trim()) return;
     setWizardParsing(true);
     try {
-      const res = await fetch(`${BASE}/proxies/parse-url`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: wizardUrl.trim() }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setWizardData(prev => ({
-          ...prev,
-          protocol: data.protocol,
-          address: data.address,
-          port: data.port,
-          uuid: data.uuid,
-          password: data.password,
-          username: data.username,
-          encryption: data.encryption,
-          flow: data.flow,
-          network: data.network,
-          name: data.name || data.protocol.toUpperCase() + " @ " + data.address,
-        }));
-        setWizardStep(2);
-      }
+      const data = await parseProxyUrl(wizardUrl.trim());
+      setWizardData(prev => ({
+        ...prev,
+        protocol: data.protocol,
+        address: data.address,
+        port: data.port,
+        uuid: data.uuid,
+        password: data.password,
+        username: data.username,
+        encryption: data.encryption,
+        flow: data.flow,
+        network: data.network,
+        name: data.name || data.protocol.toUpperCase() + " @ " + data.address,
+      }));
+      setWizardStep(2);
     } catch {}
     setWizardParsing(false);
   };
@@ -229,28 +219,21 @@ export default function SettingsPage() {
   const handleWizardAddressChange = async (value: string) => {
     if (value.includes("://")) {
       try {
-        const res = await fetch(`${BASE}/proxies/parse-url`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: value.trim() }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setWizardData(prev => ({
-            ...prev,
-            protocol: data.protocol,
-            address: data.address,
-            port: data.port,
-            uuid: data.uuid,
-            password: data.password,
-            username: data.username,
-            encryption: data.encryption,
-            flow: data.flow,
-            network: data.network,
-            name: prev?.name || data.name || "",
-          }));
-          return;
-        }
+        const data = await parseProxyUrl(value.trim());
+        setWizardData(prev => ({
+          ...prev,
+          protocol: data.protocol,
+          address: data.address,
+          port: data.port,
+          uuid: data.uuid,
+          password: data.password,
+          username: data.username,
+          encryption: data.encryption,
+          flow: data.flow,
+          network: data.network,
+          name: prev?.name || data.name || "",
+        }));
+        return;
       } catch {}
     }
     setWizardData(prev => ({ ...prev, address: value }));
@@ -260,14 +243,8 @@ export default function SettingsPage() {
     setWizardTestStatus("testing");
     setWizardTestSteps([]);
     try {
-      const createRes = await fetch(`${BASE}/proxies`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(wizardData),
-      });
-      const created = await createRes.json();
-      const testRes = await fetch(`${BASE}/proxies/${created.id}/test-detail`, { method: "POST" });
-      const testData = await testRes.json();
+      const created = await createProxy(wizardData);
+      const testData = await testProxyDetail(created.id);
 
       if (testData.steps && testData.steps.length > 0) {
         testData.steps.forEach((step: any, i: number) => {
@@ -398,18 +375,42 @@ export default function SettingsPage() {
               {PLATFORMS.find(p => p.key === dialogPlatform)?.label || dialogPlatform} - {locale === "fa" ? "اتصال" : "Connect"}
             </h3>
             <div className="space-y-3">
-              {PLATFORMS.find(p => p.key === dialogPlatform)?.fields.map(field => (
-                <div key={field}>
-                  <label className="text-xs text-muted-foreground font-medium block mb-1">{field}</label>
-                  <input
-                    type={field.includes("PASSWORD") || field.includes("HASH") ? "password" : "text"}
-                    value={dialogCreds[field] || ""}
-                    onChange={e => setDialogCreds(prev => ({ ...prev, [field]: e.target.value }))}
-                    className="h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
-                    placeholder={field}
-                  />
-                </div>
-              ))}
+              {PLATFORMS.find(p => p.key === dialogPlatform)?.fields.map(field => {
+                const isMultiline = field === "LINKEDIN_COOKIES";
+                const isSecret = field.includes("PASSWORD") || field.includes("HASH") || field === "TELEGRAM_BOT_TOKEN";
+                const hint = field === "TELEGRAM_BOT_TOKEN"
+                  ? (locale === "fa" ? "از @BotFather توکن بگیر" : "Get token from @BotFather")
+                  : field === "TELEGRAM_PHONE"
+                  ? (locale === "fa" ? "برای اتصال با شماره تلفن — اختیاری" : "For user account via phone — optional")
+                  : field === "LINKEDIN_COOKIES"
+                  ? (locale === "fa" ? "JSON کوکی از مرورگر — جایگزین ورود" : "Paste cookies JSON from browser — replaces login")
+                  : "";
+                return (
+                  <div key={field}>
+                    <label className="text-xs text-muted-foreground font-medium block mb-1">
+                      {field}
+                      {hint && <span className="text-[10px] text-muted-foreground/60 ml-1">({hint})</span>}
+                    </label>
+                    {isMultiline ? (
+                      <textarea
+                        value={dialogCreds[field] || ""}
+                        onChange={e => setDialogCreds(prev => ({ ...prev, [field]: e.target.value }))}
+                        className="h-24 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring resize-none font-mono"
+                        placeholder={"[{\"name\":\"li_at\",\"value\":\"...\"}]"}
+                        rows={3}
+                      />
+                    ) : (
+                      <input
+                        type={isSecret ? "password" : "text"}
+                        value={dialogCreds[field] || ""}
+                        onChange={e => setDialogCreds(prev => ({ ...prev, [field]: e.target.value }))}
+                        className="h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
+                        placeholder={field}
+                      />
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             {connResult && (
